@@ -207,8 +207,8 @@ def _synthesize_parler(text: str, out_wav: Path, srt_path: Path) -> None:
 
     model, tok, desc_tok, device = _PARLER_STATE
     description = (
-        "Rohit speaks in a deep, energetic, expressive Indian Hindi documentary narrator tone "
-        "with crisp studio microphone quality and no background noise."
+        "Rohit speaks in a very deep, calm, slow-paced, resonant Indian male mythological storyteller voice "
+        "with rich warm bass, gentle reverence, studio microphone clarity, and no background noise."
     )
     desc_ids = desc_tok(description, return_tensors="pt").to(device)
 
@@ -369,7 +369,7 @@ def mix_chapter_audio(
 
     if has_bgm and has_sfx:
         fc = (
-            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=450|450,apad=pad_dur=1.0[v];"
+            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,equalizer=f=130:t=q:w=1.2:g=3.5,equalizer=f=4500:t=q:w=1.5:g=-2.0,acompressor=threshold=-20dB:ratio=2.5:attack=10:release=120,adelay=450|450,apad=pad_dur=1.0[v];"
             "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.12[bg];"
             "[2:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.18[sfx];"
             "[v][bg][sfx]amix=inputs=3:duration=first:dropout_transition=2,"
@@ -377,21 +377,21 @@ def mix_chapter_audio(
         )
     elif has_bgm:
         fc = (
-            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=pad_dur=1.0[v];"
+            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,equalizer=f=130:t=q:w=1.2:g=3.5,equalizer=f=4500:t=q:w=1.5:g=-2.0,acompressor=threshold=-20dB:ratio=2.5:attack=10:release=120,apad=pad_dur=1.0[v];"
             "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.12[bg];"
             "[v][bg]amix=inputs=2:duration=first:dropout_transition=2,"
             "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
         )
     elif has_sfx:
         fc = (
-            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=450|450,apad=pad_dur=1.0[v];"
+            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,equalizer=f=130:t=q:w=1.2:g=3.5,equalizer=f=4500:t=q:w=1.5:g=-2.0,acompressor=threshold=-20dB:ratio=2.5:attack=10:release=120,adelay=450|450,apad=pad_dur=1.0[v];"
             "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.18[sfx];"
             "[v][sfx]amix=inputs=2:duration=first:dropout_transition=2,"
             "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
         )
     else:
         fc = (
-            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=pad_dur=1.0,"
+            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,equalizer=f=130:t=q:w=1.2:g=3.5,equalizer=f=4500:t=q:w=1.5:g=-2.0,acompressor=threshold=-20dB:ratio=2.5:attack=10:release=120,apad=pad_dur=1.0,"
             "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
         )
 

@@ -26,9 +26,9 @@ on:
       credit_mode:
         description: 'Flow credit mode'
         required: false
-        default: 'zero'
+        default: 'hybrid'
         type: choice
-        options: [zero, hybrid]
+        options: [hybrid, zero, full]
 
 jobs:
   autopilot:
@@ -86,6 +86,6 @@ jobs:
             --duration "${{ github.event.inputs.duration || '15' }}" \
             --language "${{ github.event.inputs.language || 'en' }}" \
             --topic "${{ github.event.inputs.topic || '' }}" \
-            --credit-mode "${{ github.event.inputs.credit_mode || 'zero' }}" \
+            --credit-mode "${{ github.event.inputs.credit_mode || 'hybrid' }}" \
             --encoder cpu \
             --strict-gflow
