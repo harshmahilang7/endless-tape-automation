@@ -234,23 +234,33 @@ def _render_multi_shot_chapter(
     sub_clips: list[Path] = []
     for s_idx, shot in enumerate(shots):
         clip = sub_dir / f"s_{s_idx:02d}.mp4"
-        frames = max(30, int(per_shot * fps))
-        zp_expr = (
-            "z='min(zoom+0.00035,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-            if s_idx % 2 == 0
-            else "z='if(lte(zoom,1.0),1.10,max(1.001,zoom-0.00035))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-        )
-        vf = (
-            f"scale={ss_w}:{ss_h}:force_original_aspect_ratio=increase:flags=lanczos,"
-            f"crop={ss_w}:{ss_h},zoompan={zp_expr}:d={frames}:s={width}x{height}:fps={fps},"
-            "vignette=PI/6,format=yuv420p"
-        )
-        _run(
-            [
-                "ffmpeg", "-y", "-loop", "1", "-i", str(shot), "-t", f"{per_shot:.2f}",
-                "-vf", vf, *_encoder_flags(encoder), "-an", str(clip),
-            ]
-        )
+        vid_src = shot.with_suffix(".mp4")
+        if vid_src.exists():
+            vf = f"scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,crop={width}:{height},fps={fps},vignette=PI/6,format=yuv420p"
+            _run(
+                [
+                    "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(vid_src), "-t", f"{per_shot:.2f}",
+                    "-vf", vf, *_encoder_flags(encoder), "-an", str(clip),
+                ]
+            )
+        else:
+            frames = max(30, int(per_shot * fps))
+            zp_expr = (
+                "z='min(zoom+0.00035,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+                if s_idx % 2 == 0
+                else "z='if(lte(zoom,1.0),1.10,max(1.001,zoom-0.00035))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+            )
+            vf = (
+                f"scale={ss_w}:{ss_h}:force_original_aspect_ratio=increase:flags=lanczos,"
+                f"crop={ss_w}:{ss_h},zoompan={zp_expr}:d={frames}:s={width}x{height}:fps={fps},"
+                "vignette=PI/6,format=yuv420p"
+            )
+            _run(
+                [
+                    "ffmpeg", "-y", "-loop", "1", "-i", str(shot), "-t", f"{per_shot:.2f}",
+                    "-vf", vf, *_encoder_flags(encoder), "-an", str(clip),
+                ]
+            )
         sub_clips.append(clip)
 
     clist = sub_dir / "concat.txt"
@@ -392,30 +402,29 @@ def assemble_short(
     vis_segs: list[Path] = []
     for idx, img in enumerate(imgs):
         seg = seg_dir / f"s_{idx:02d}.mp4"
-        frames = max(30, int(per_scene * 30))
-        z_expr = "min(zoom+0.0012,1.18)" if idx % 2 == 0 else "if(lte(zoom,1.0),1.18,max(1.001,zoom-0.0012))"
-        vf = (
-            "scale=2160:3840:force_original_aspect_ratio=increase:flags=lanczos,crop=2160:3840,"
-            f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=1080x1920:fps=30,"
-            "format=yuv420p"
-        )
-        _run(
-            [
-                "ffmpeg",
-                "-y",
-                "-loop",
-                "1",
-                "-i",
-                str(img),
-                "-t",
-                f"{per_scene:.2f}",
-                "-vf",
-                vf,
-                *_encoder_flags(encoder),
-                "-an",
-                str(seg),
-            ]
-        )
+        vid_src = img.with_suffix(".mp4")
+        if vid_src.exists():
+            vf = "scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920,fps=30,format=yuv420p"
+            _run(
+                [
+                    "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(vid_src), "-t", f"{per_scene:.2f}",
+                    "-vf", vf, *_encoder_flags(encoder), "-an", str(seg),
+                ]
+            )
+        else:
+            frames = max(30, int(per_scene * 30))
+            z_expr = "min(zoom+0.0012,1.18)" if idx % 2 == 0 else "if(lte(zoom,1.0),1.18,max(1.001,zoom-0.0012))"
+            vf = (
+                "scale=2160:3840:force_original_aspect_ratio=increase:flags=lanczos,crop=2160:3840,"
+                f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=1080x1920:fps=30,"
+                "format=yuv420p"
+            )
+            _run(
+                [
+                    "ffmpeg", "-y", "-loop", "1", "-i", str(img), "-t", f"{per_scene:.2f}",
+                    "-vf", vf, *_encoder_flags(encoder), "-an", str(seg),
+                ]
+            )
         vis_segs.append(seg)
 
     concat_list = seg_dir / "concat.txt"

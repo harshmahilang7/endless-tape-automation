@@ -78,48 +78,40 @@ def generate_gflow_image(
     return out_path
 
 
-def generate_gflow_hero_video(
+def generate_gflow_video_clip(
     image_path: Path,
     prompt: str,
     out_path: Path,
+    aspect: str = "16:9",
+    model: str = "veo-lite",
+    profile: str = "",
 ) -> Path | None:
-    """Optional hybrid mode: 1 hero 10s i2v clip + 1080p upscale (0 upscale credits)."""
-    raw_vid = out_path.with_name("hero_raw.mp4")
-    up_vid = out_path.with_name("hero_1080p.mp4")
+    """Animate a scene image into a moving AI video clip via `gflow video i2v` + watermark clean."""
+    raw_vid = out_path.with_name(f"{out_path.stem}_raw.mp4")
+    cmd = [
+        _gflow_bin(),
+        "video",
+        "i2v",
+        "--model",
+        model,
+        "--aspect",
+        aspect,
+        "--initial-frame",
+        str(image_path),
+        "--out-file",
+        str(raw_vid),
+    ]
+    if profile:
+        cmd.extend(["--profile", profile])
+    cmd.append(prompt)
     try:
-        _run(
-            [
-                "gflow",
-                "video",
-                "i2v",
-                "--model",
-                "omni-1.2-flash",
-                "--initial-frame",
-                str(image_path),
-                "--prompt",
-                prompt,
-                "--output",
-                str(raw_vid),
-            ]
-        )
-        _run(
-            [
-                "gflow",
-                "video",
-                "upscale",
-                "--scale",
-                "1080p",
-                "--input",
-                str(raw_vid),
-                "--output",
-                str(up_vid),
-            ]
-        )
-        clean_video_watermark(up_vid, out_path)
-        return out_path
+        _run(cmd)
+        if raw_vid.exists():
+            clean_video_watermark(raw_vid, out_path)
+            return out_path
     except Exception as exc:
-        print(f"[media] Hero i2v skipped/failed: {exc}")
-        return None
+        print(f"[media] Video i2v skipped/failed ({image_path.name}): {exc}")
+    return None
 
 
 async def _tts_with_srt(
@@ -496,7 +488,8 @@ def main() -> None:
     parser.add_argument("--plan", default="work/plan.json")
     parser.add_argument("--work-dir", default="work")
     parser.add_argument("--mode", choices=["long", "short", "both"], default="both")
-    parser.add_argument("--credit-mode", choices=["zero", "hybrid"], default="zero")
+    parser.add_argument("--credit-mode", choices=["zero", "hybrid", "full"], default="zero")
+    parser.add_argument("--video-model", default="veo-lite")
     parser.add_argument("--tts-engine", choices=["auto", "parler", "xtts", "edge"], default="auto")
     parser.add_argument("--ref-voice", default="assets/narrator_ref.wav")
     parser.add_argument("--gflow-profile", default=os.getenv("GFLOW_PROFILE", ""))
@@ -537,12 +530,13 @@ def main() -> None:
                     img_path = work / "images" / f"scene_{idx:02d}.png"
                 if not img_path.exists():
                     generate_gflow_image(s_prompt, img_path, aspect="16:9", strict=args.strict_gflow, profile=gflow_profile)
-
-            first_img = work / "images" / f"scene_{idx:02d}_0.png"
-            if not first_img.exists():
-                first_img = work / "images" / f"scene_{idx:02d}.png"
-            if idx == 0 and args.credit_mode == "hybrid" and plan.get("hero_video_prompt"):
-                generate_gflow_hero_video(first_img, plan["hero_video_prompt"], work / "video" / "hero.mp4")
+                vid_path = img_path.with_suffix(".mp4")
+                should_animate = args.credit_mode == "full" or (args.credit_mode == "hybrid" and idx == 0 and s_idx == 0)
+                if should_animate and not vid_path.exists():
+                    motion_prompt = f"Gentle cinematic camera push-in, subtle natural character breathing and blinking, warm flickering light, {s_prompt}"
+                    generate_gflow_video_clip(
+                        img_path, motion_prompt, vid_path, aspect="16:9", model=args.video_model, profile=gflow_profile
+                    )
 
             mp3 = work / "audio" / f"ch_{idx:02d}.mp3"
             srt = work / "audio" / f"ch_{idx:02d}.srt"
@@ -567,13 +561,22 @@ def main() -> None:
     if args.mode in ("short", "both") and plan.get("short"):
         short = plan["short"]
         for idx, p in enumerate(short.get("image_prompts", [])[:4]):
-            generate_gflow_image(
-                p,
-                work / "images" / f"short_{idx:02d}.png",
-                aspect="9:16",
-                strict=args.strict_gflow,
-                profile=gflow_profile,
-            )
+            s_img = work / "images" / f"short_{idx:02d}.png"
+            if not s_img.exists():
+                generate_gflow_image(
+                    p,
+                    s_img,
+                    aspect="9:16",
+                    strict=args.strict_gflow,
+                    profile=gflow_profile,
+                )
+            s_vid = s_img.with_suffix(".mp4")
+            should_animate = args.credit_mode == "full" or (args.credit_mode == "hybrid" and idx == 0)
+            if should_animate and not s_vid.exists():
+                motion_prompt = f"Cinematic subtle character motion, gentle camera push-in, warm glowing atmosphere, {p}"
+                generate_gflow_video_clip(
+                    s_img, motion_prompt, s_vid, aspect="9:16", model=args.video_model, profile=gflow_profile
+                )
         s_mp3 = work / "audio" / "short_voice.mp3"
         s_srt = work / "audio" / "short_voice.srt"
         s_mix = work / "audio" / "short_mix.wav"
