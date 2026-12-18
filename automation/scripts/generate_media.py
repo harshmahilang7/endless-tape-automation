@@ -335,18 +335,21 @@ def synthesize_ambient_pad(
 
 
 def synthesize_chime_sfx(out_wav: Path, duration_sec: float = 2.2) -> Path:
-    """Generate a soft, resonant temple bell chime SFX for chapter transitions."""
+    """Generate a soft cinematic whoosh + resonant temple bell chime SFX."""
     sr = 44100
     n = int(sr * duration_sec)
     t = np.linspace(0, duration_sec, n, endpoint=False)
-    # Harmonic temple bell partials (528Hz fundamental + overtones) with exponential decay
+    # Soft filtered air whoosh on attack (first 0.45s) + harmonic temple bell partials
+    rng = np.random.default_rng(19)
+    whoosh_env = np.exp(-((t - 0.22) ** 2) / 0.018)
+    whoosh = rng.normal(0, 0.12, n) * whoosh_env
     bell = (
         0.55 * np.sin(2 * math.pi * 528.0 * t) * np.exp(-2.4 * t)
         + 0.25 * np.sin(2 * math.pi * 1056.0 * t) * np.exp(-3.6 * t)
         + 0.12 * np.sin(2 * math.pi * 1584.0 * t) * np.exp(-4.8 * t)
-    )
+    ) + whoosh
     stereo = np.vstack([bell, bell]).T
-    stereo = (stereo * 0.28 * 32767).astype(np.int16)
+    stereo = (np.clip(stereo, -1.0, 1.0) * 0.26 * 32767).astype(np.int16)
     out_wav.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(out_wav), "wb") as wf:
         wf.setnchannels(2)
@@ -412,14 +415,28 @@ def mix_chapter_audio(
     return out_wav
 
 
+def _pick_contrast_logo(bg_image: Path, light_logo: Path | None, dark_logo: Path | None) -> Path | None:
+    if not (light_logo and light_logo.exists()):
+        return dark_logo if (dark_logo and dark_logo.exists()) else None
+    if not (dark_logo and dark_logo.exists()):
+        return light_logo
+    im = Image.open(bg_image).convert("L")
+    w, h = im.size
+    crop = im.crop((int(w * 0.75), 0, w, int(h * 0.25)))
+    mean_luma = float(np.asarray(crop).mean())
+    return dark_logo if mean_luma > 145 else light_logo
+
+
 def build_thumbnail(
     bg_image: Path,
     title_text: str,
     subtitle_text: str,
     out_path: Path,
     logo_path: Path | None = None,
+    dark_logo_path: Path | None = None,
 ) -> Path:
-    """Create 1280x720 YouTube thumbnail with serif title and top-right logo."""
+    """Create 1280x720 YouTube thumbnail with serif title and auto light/dark top-right logo."""
+    logo_path = _pick_contrast_logo(bg_image, logo_path, dark_logo_path)
     img = Image.open(bg_image).convert("RGBA").resize((1280, 720), Image.Resampling.LANCZOS)
     img = ImageEnhance.Contrast(img).enhance(1.12)
 
@@ -492,7 +509,8 @@ def main() -> None:
     parser.add_argument("--ref-voice", default="assets/narrator_ref.wav")
     parser.add_argument("--gflow-profile", default=os.getenv("GFLOW_PROFILE", ""))
     parser.add_argument("--strict-gflow", action="store_true")
-    parser.add_argument("--logo", default="../Endliess tape logo.png")
+    parser.add_argument("--logo", default="../assets/images/logo.png")
+    parser.add_argument("--dark-logo", default="../assets/images/logo_black.png")
     args = parser.parse_args()
 
     work = Path(args.work_dir)
@@ -538,12 +556,14 @@ def main() -> None:
             mix_chapter_audio(voice_file, pad_wav, mix, sfx_wav=sfx_wav)
 
         logo_path = Path(args.logo) if args.logo else None
+        dark_logo_path = Path(args.dark_logo) if args.dark_logo else None
         build_thumbnail(
             work / "images" / "scene_00.png",
             plan.get("thumb_text", "DIVINE STORY"),
             plan.get("thumb_subtitle", ""),
             work / "thumbnail.jpg",
             logo_path=logo_path if (logo_path and logo_path.exists()) else None,
+            dark_logo_path=dark_logo_path if (dark_logo_path and dark_logo_path.exists()) else None,
         )
 
     if args.mode in ("short", "both") and plan.get("short"):

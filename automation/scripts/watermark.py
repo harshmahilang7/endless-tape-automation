@@ -21,16 +21,14 @@ def clean_image_watermark(image_path: Path, out_path: Path | None = None) -> Pat
     h, w = img.shape[:2]
     mask = np.zeros((h, w), dtype=np.uint8)
 
-    # Bottom-right corner region where Flow places its subtle sparkle badge
-    box_w = max(90, int(w * 0.11))
-    box_h = max(50, int(h * 0.08))
-    x1 = max(0, w - box_w - int(w * 0.015))
-    y1 = max(0, h - box_h - int(h * 0.015))
-    x2 = w - int(w * 0.005)
-    y2 = h - int(h * 0.005)
-    mask[y1:y2, x1:x2] = 255
+    # Bottom-right corner region where Flow places its sparkle badge (covers both 16:9 and 9:16)
+    box_w = max(130, int(w * 0.14))
+    box_h = max(110, int(h * 0.12))
+    x1 = max(0, w - box_w)
+    y1 = max(0, h - box_h)
+    mask[y1:h, x1:w] = 255
 
-    cleaned = cv2.inpaint(img, mask, inpaintRadius=5, flags=cv2.INPAINT_TELEA)
+    cleaned = cv2.inpaint(img, mask, inpaintRadius=9, flags=cv2.INPAINT_TELEA)
     cv2.imwrite(str(out_path), cleaned)
     return out_path
 

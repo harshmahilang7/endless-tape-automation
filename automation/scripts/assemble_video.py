@@ -81,6 +81,25 @@ def _format_ts(seconds: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d}"
 
 
+def _pick_logo(image_path: Path, light_logo: Path | None, dark_logo: Path | None, corner: str = "tr") -> Path | None:
+    has_l = bool(light_logo and light_logo.exists())
+    has_d = bool(dark_logo and dark_logo.exists())
+    if not has_l and not has_d:
+        return None
+    if has_l and not has_d:
+        return light_logo
+    if has_d and not has_l:
+        return dark_logo
+    from PIL import Image
+    import numpy as np
+
+    im = Image.open(image_path).convert("L")
+    w, h = im.size
+    box = (0, 0, int(w * 0.25), int(h * 0.25)) if corner == "tl" else (int(w * 0.75), 0, w, int(h * 0.25))
+    mean_luma = float(np.asarray(im.crop(box)).mean())
+    return dark_logo if mean_luma > 145 else light_logo
+
+
 def _render_ken_burns_segment(
     image_path: Path,
     audio_path: Path,
@@ -91,6 +110,7 @@ def _render_ken_burns_segment(
     height: int = 1440,
     fps: int = 30,
     motion_idx: int = 0,
+    logo_path: Path | None = None,
 ) -> float:
     dur = _probe_duration(audio_path)
     frames = max(30, int(dur * fps))
@@ -111,30 +131,27 @@ def _render_ken_burns_segment(
     ]
     if srt_path and srt_path.exists() and srt_path.stat().st_size > 0:
         esc = str(srt_path).replace("\\", "/").replace(":", "\\:")
-        font_size = 22 if width < height else 18
         vf_parts.append(
-            f"subtitles='{esc}':force_style='FontName=DejaVu Sans,FontSize={font_size},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,Outline=2,Alignment=2,MarginV=45'"
+            f"subtitles='{esc}':original_size={width}x{height}:force_style='FontName=DejaVu Sans,FontSize=54,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,Outline=3,Shadow=1,Alignment=2,MarginV=85'"
         )
 
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-loop",
-        "1",
-        "-i",
-        str(image_path),
-        "-i",
-        str(audio_path),
-        "-vf",
-        ",".join(vf_parts),
-        *_encoder_flags(encoder),
-        "-c:a",
-        "aac",
-        "-b:a",
-        "192k",
-        "-shortest",
-        str(out_mp4),
-    ]
+    if logo_path and logo_path.exists():
+        fc = (
+            f"[0:v]{','.join(vf_parts)}[base];"
+            f"[2:v]scale=150:-1[lg];"
+            f"[base][lg]overlay=W-w-48:40[vout]"
+        )
+        cmd = [
+            "ffmpeg", "-y", "-loop", "1", "-i", str(image_path), "-i", str(audio_path), "-i", str(logo_path),
+            "-filter_complex", fc, "-map", "[vout]", "-map", "1:a",
+            *_encoder_flags(encoder), "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_mp4),
+        ]
+    else:
+        cmd = [
+            "ffmpeg", "-y", "-loop", "1", "-i", str(image_path), "-i", str(audio_path),
+            "-vf", ",".join(vf_parts),
+            *_encoder_flags(encoder), "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_mp4),
+        ]
     _run(cmd)
     return dur
 
@@ -191,7 +208,14 @@ def _render_card_segment(
     _run(cmd)
 
 
-def assemble_long_2k(work: Path, plan: dict, encoder: str, burn_subs: bool = True) -> Path:
+def assemble_long_2k(
+    work: Path,
+    plan: dict,
+    encoder: str,
+    burn_subs: bool = True,
+    light_logo: Path | None = None,
+    dark_logo: Path | None = None,
+) -> Path:
     seg_dir = work / "segments"
     seg_dir.mkdir(parents=True, exist_ok=True)
     segments: list[Path] = []
@@ -203,8 +227,9 @@ def assemble_long_2k(work: Path, plan: dict, encoder: str, burn_subs: bool = Tru
     if hook_aud.exists():
         hook_seg = seg_dir / "00_hook.mp4"
         timestamps.append("00:00:00 Hook")
+        hook_img = work / "images" / "scene_00.png"
         elapsed += _render_ken_burns_segment(
-            work / "images" / "scene_00.png",
+            hook_img,
             hook_aud,
             hook_seg,
             encoder,
@@ -212,6 +237,7 @@ def assemble_long_2k(work: Path, plan: dict, encoder: str, burn_subs: bool = Tru
             width=2560,
             height=1440,
             motion_idx=0,
+            logo_path=_pick_logo(hook_img, light_logo, dark_logo, "tr"),
         )
         segments.append(hook_seg)
     else:
@@ -228,7 +254,15 @@ def assemble_long_2k(work: Path, plan: dict, encoder: str, burn_subs: bool = Tru
         srt = (work / "audio" / f"ch_{idx:02d}.srt") if burn_subs else None
         timestamps.append(f"{_format_ts(elapsed)} {ch['chapter_title']}")
         dur = _render_ken_burns_segment(
-            img, aud, seg, encoder, srt_path=srt, width=2560, height=1440, motion_idx=idx + 1
+            img,
+            aud,
+            seg,
+            encoder,
+            srt_path=srt,
+            width=2560,
+            height=1440,
+            motion_idx=idx + 1,
+            logo_path=_pick_logo(img, light_logo, dark_logo, "tr"),
         )
         elapsed += dur
         segments.append(seg)
@@ -267,7 +301,12 @@ def assemble_long_2k(work: Path, plan: dict, encoder: str, burn_subs: bool = Tru
     return final_mp4
 
 
-def assemble_short(work: Path, encoder: str) -> Path:
+def assemble_short(
+    work: Path,
+    encoder: str,
+    light_logo: Path | None = None,
+    dark_logo: Path | None = None,
+) -> Path:
     seg_dir = work / "segments_short"
     seg_dir.mkdir(parents=True, exist_ok=True)
     aud = work / "audio" / "short_mix.wav"
@@ -319,27 +358,31 @@ def assemble_short(work: Path, encoder: str) -> Path:
 
     final_short = work / "final_short.mp4"
     esc_srt = str(srt).replace("\\", "/").replace(":", "\\:")
-    _run(
-        [
-            "ffmpeg",
-            "-y",
-            "-i",
-            str(raw_vis),
-            "-i",
-            str(aud),
-            "-vf",
-            f"subtitles='{esc_srt}':force_style='FontName=DejaVu Sans,FontSize=24,Bold=1,PrimaryColour=&H0000D7FF,OutlineColour=&H00000000,Outline=3,Alignment=2,MarginV=180'",
-            *_encoder_flags(encoder),
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-shortest",
-            "-movflags",
-            "+faststart",
-            str(final_short),
-        ]
+    # Safe-zone Shorts captions: lower-center above title bar (MarginV=420), clear of right buttons (MarginR=170) & top bar
+    sub_filter = (
+        f"subtitles='{esc_srt}':original_size=1080x1920:"
+        "force_style='FontName=DejaVu Sans,FontSize=54,Bold=1,PrimaryColour=&H0000D7FF,"
+        "OutlineColour=&H00000000,Outline=4,Shadow=2,Alignment=2,MarginV=420,MarginL=80,MarginR=170'"
     )
+    short_logo = _pick_logo(imgs[0], light_logo, dark_logo, "tl")
+    if short_logo and short_logo.exists():
+        fc = f"[0:v]{sub_filter}[sub];[2:v]scale=96:-1[lg];[sub][lg]overlay=42:190[vout]"
+        _run(
+            [
+                "ffmpeg", "-y", "-i", str(raw_vis), "-i", str(aud), "-i", str(short_logo),
+                "-filter_complex", fc, "-map", "[vout]", "-map", "1:a",
+                *_encoder_flags(encoder), "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart",
+                str(final_short),
+            ]
+        )
+    else:
+        _run(
+            [
+                "ffmpeg", "-y", "-i", str(raw_vis), "-i", str(aud), "-vf", sub_filter,
+                *_encoder_flags(encoder), "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart",
+                str(final_short),
+            ]
+        )
     return final_short
 
 
@@ -350,19 +393,25 @@ def main() -> None:
     parser.add_argument("--mode", choices=["long", "short", "both"], default="both")
     parser.add_argument("--encoder", choices=["auto", "nvenc", "cpu"], default="auto")
     parser.add_argument("--no-subs", action="store_true")
+    parser.add_argument("--logo", default="../assets/images/logo.png")
+    parser.add_argument("--dark-logo", default="../assets/images/logo_black.png")
     args = parser.parse_args()
 
     work = Path(args.work_dir)
     plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
     encoder = detect_encoder(args.encoder)
+    light_logo = Path(args.logo) if args.logo else None
+    dark_logo = Path(args.dark_logo) if args.dark_logo else None
     print(f"[assemble] Using video encoder: {encoder}")
 
     if args.mode in ("long", "both"):
-        out_long = assemble_long_2k(work, plan, encoder, burn_subs=not args.no_subs)
+        out_long = assemble_long_2k(
+            work, plan, encoder, burn_subs=not args.no_subs, light_logo=light_logo, dark_logo=dark_logo
+        )
         print(f"[assemble] Built 2K long video -> {out_long}")
 
     if args.mode in ("short", "both") and plan.get("short"):
-        out_short = assemble_short(work, encoder)
+        out_short = assemble_short(work, encoder, light_logo=light_logo, dark_logo=dark_logo)
         print(f"[assemble] Built Short video -> {out_short}")
 
 
