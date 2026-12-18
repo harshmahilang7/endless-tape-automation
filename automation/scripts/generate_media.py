@@ -207,8 +207,8 @@ def _synthesize_parler(text: str, out_wav: Path, srt_path: Path) -> None:
 
     model, tok, desc_tok, device = _PARLER_STATE
     description = (
-        "Rohit speaks in a very deep, calm, slow-paced, resonant Indian male mythological storyteller voice "
-        "with rich warm bass, gentle reverence, studio microphone clarity, and no background noise."
+        "Divya speaks in a warm, calm, expressive, gentle Indian female mythological storyteller voice "
+        "with clear studio microphone quality and no background noise."
     )
     desc_ids = desc_tok(description, return_tensors="pt").to(device)
 
@@ -501,7 +501,7 @@ def main() -> None:
     work = Path(args.work_dir)
     plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
     lang = plan.get("language", "hi")
-    voice = plan.get("voice", "hi-IN-MadhurNeural" if lang.startswith("hi") else "en-US-AndrewNeural")
+    voice = plan.get("voice", "hi-IN-SwaraNeural" if lang.startswith("hi") else "en-US-AvaNeural")
     ref_wav = Path(args.ref_voice) if args.ref_voice else None
     gflow_profile = args.gflow_profile.strip()
 
