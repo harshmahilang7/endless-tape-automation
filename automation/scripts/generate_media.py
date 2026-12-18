@@ -7,8 +7,10 @@ import asyncio
 import json
 import math
 import os
+import shutil
 import shlex
 import subprocess
+import sys
 import wave
 from pathlib import Path
 
@@ -24,27 +26,39 @@ def _run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, check=check)
 
 
+def _gflow_bin() -> str:
+    found = shutil.which("gflow")
+    if found:
+        return found
+    sibling = Path(sys.executable).with_name("gflow.exe" if os.name == "nt" else "gflow")
+    if sibling.exists():
+        return str(sibling)
+    return "gflow"
+
+
 def generate_gflow_image(
     prompt: str,
     out_path: Path,
     aspect: str = "16:9",
     strict: bool = True,
+    profile: str = "",
 ) -> Path:
     """Generate a 0-credit image using `gflow image t2i --model nano2` and clean watermark."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
-        "gflow",
+        _gflow_bin(),
         "image",
         "t2i",
         "--model",
         "nano2",
         "--aspect",
         aspect,
-        "--prompt",
-        prompt,
-        "--output",
+        "--out-file",
         str(out_path),
     ]
+    if profile:
+        cmd.extend(["--profile", profile])
+    cmd.append(prompt)
     try:
         _run(cmd, check=True)
         if out_path.exists():
@@ -184,7 +198,13 @@ def _synthesize_parler(text: str, out_wav: Path, srt_path: Path) -> None:
     from transformers import AutoTokenizer
 
     if _PARLER_STATE is None:
-        device = "cuda:0" if torch.cuda.is_available() else "cpu"
+        device = "cpu"
+        if torch.cuda.is_available():
+            try:
+                _ = torch.zeros(1, device="cuda") + 1
+                device = "cuda:0"
+            except Exception:
+                device = "cpu"
         model_id = "ai4bharat/indic-parler-tts"
         hf_token = os.getenv("HF_TOKEN") or None
         print(f"[media] Loading {model_id} on {device}...")
@@ -281,44 +301,29 @@ def synthesize_ambient_pad(
     mood: str = "devotional_flute",
     nature_prompt: str = "",
 ) -> Path:
-    """Generate a seamless 60s stereo devotional/ambient pad + optional nature layer."""
+    """Generate a very soft, warm, non-intrusive ambient bed (no harsh sine hum)."""
     sr = 44100
     n = sr * duration_sec
+    rng = np.random.default_rng(7)
+
+    # Soft warm brown/pink noise bed (gentle temple breeze / room warmth)
+    white = rng.normal(0, 0.04, n)
+    warm = np.zeros(n)
+    acc = 0.0
+    for i in range(n):
+        acc = 0.985 * acc + 0.015 * white[i]
+        warm[i] = acc
+
+    # Very subtle low-passed warm chord shimmer (no piercing mid-tone hum)
     t = np.linspace(0, duration_sec, n, endpoint=False)
+    shimmer = 0.012 * np.sin(2 * math.pi * 108.0 * t) * (0.5 + 0.5 * np.sin(2 * math.pi * (1.0 / 20.0) * t))
 
-    # 432Hz / 528Hz harmonic drone based on mood
-    base_hz = 136.1 if mood == "cosmic_om" else 144.0  # Om (C# 136.1Hz) or 432Hz/3
-    fifth_hz = base_hz * 1.5
-    octave_hz = base_hz * 2.0
-
-    # Smooth periodic LFO so loop is seamless at t=0 and t=duration_sec
-    lfo_l = 0.75 + 0.25 * np.sin(2 * math.pi * (1.0 / 15.0) * t)
-    lfo_r = 0.75 + 0.25 * np.cos(2 * math.pi * (1.0 / 15.0) * t)
-
-    pad = (
-        0.45 * np.sin(2 * math.pi * base_hz * t)
-        + 0.30 * np.sin(2 * math.pi * fifth_hz * t)
-        + 0.15 * np.sin(2 * math.pi * octave_hz * t)
-    )
-
-    left = pad * lfo_l
-    right = pad * lfo_r
-
-    if nature_prompt.strip():
-        rng = np.random.default_rng(42)
-        white = rng.normal(0, 0.08, n)
-        # Simple 1-pole lowpass for gentle rain/river warmth
-        pink = np.zeros(n)
-        acc = 0.0
-        for i in range(n):
-            acc = 0.96 * acc + 0.04 * white[i]
-            pink[i] = acc
-        left += pink * 0.45
-        right += np.roll(pink, 441) * 0.45
+    left = warm + shimmer
+    right = np.roll(warm, 882) - shimmer
 
     stereo = np.vstack([left, right]).T
     peak = np.max(np.abs(stereo)) or 1.0
-    stereo = (stereo / peak * 0.35 * 32767).astype(np.int16)
+    stereo = (stereo / peak * 0.14 * 32767).astype(np.int16)
 
     out_wav.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(out_wav), "wb") as wf:
@@ -373,8 +378,8 @@ def mix_chapter_audio(
             "-filter_complex",
             (
                 "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=450|450,apad=pad_dur=1.2[v];"
-                "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.16[bg];"
-                "[2:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.35[sfx];"
+                "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.07[bg];"
+                "[2:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.20[sfx];"
                 "[v][bg][sfx]amix=inputs=3:duration=first:dropout_transition=2,"
                 "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
             ),
@@ -395,7 +400,7 @@ def mix_chapter_audio(
             "-filter_complex",
             (
                 "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=pad_dur=1.2[v];"
-                "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.16[bg];"
+                "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.07[bg];"
                 "[v][bg]amix=inputs=2:duration=first:dropout_transition=2,"
                 "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
             ),
@@ -485,6 +490,7 @@ def main() -> None:
     parser.add_argument("--credit-mode", choices=["zero", "hybrid"], default="zero")
     parser.add_argument("--tts-engine", choices=["auto", "parler", "xtts", "edge"], default="auto")
     parser.add_argument("--ref-voice", default="assets/narrator_ref.wav")
+    parser.add_argument("--gflow-profile", default=os.getenv("GFLOW_PROFILE", ""))
     parser.add_argument("--strict-gflow", action="store_true")
     parser.add_argument("--logo", default="../Endliess tape logo.png")
     args = parser.parse_args()
@@ -494,6 +500,7 @@ def main() -> None:
     lang = plan.get("language", "hi")
     voice = plan.get("voice", "hi-IN-MadhurNeural" if lang.startswith("hi") else "en-US-AndrewNeural")
     ref_wav = Path(args.ref_voice) if args.ref_voice else None
+    gflow_profile = args.gflow_profile.strip()
 
     pad_wav = synthesize_ambient_pad(
         work / "audio" / "pad_60s.wav",
@@ -506,7 +513,7 @@ def main() -> None:
         if plan.get("hook"):
             hook_img = work / "images" / "scene_00.png"
             first_ch_prompt = (plan.get("chapters") or [{}])[0].get("image_prompt", "35mm divine cinematic scene")
-            generate_gflow_image(first_ch_prompt, hook_img, aspect="16:9", strict=args.strict_gflow)
+            generate_gflow_image(first_ch_prompt, hook_img, aspect="16:9", strict=args.strict_gflow, profile=gflow_profile)
             h_file = synthesize_tts(
                 plan["hook"], voice, work / "audio" / "hook.mp3", work / "audio" / "hook.srt",
                 tts_engine=args.tts_engine, ref_wav=ref_wav, language=lang,
@@ -516,7 +523,7 @@ def main() -> None:
         for idx, ch in enumerate(plan.get("chapters", [])):
             img_path = work / "images" / f"scene_{idx:02d}.png"
             if not img_path.exists():
-                generate_gflow_image(ch["image_prompt"], img_path, aspect="16:9", strict=args.strict_gflow)
+                generate_gflow_image(ch["image_prompt"], img_path, aspect="16:9", strict=args.strict_gflow, profile=gflow_profile)
 
             if idx == 0 and args.credit_mode == "hybrid" and plan.get("hero_video_prompt"):
                 generate_gflow_hero_video(img_path, plan["hero_video_prompt"], work / "video" / "hero.mp4")
@@ -547,6 +554,7 @@ def main() -> None:
                 work / "images" / f"short_{idx:02d}.png",
                 aspect="9:16",
                 strict=args.strict_gflow,
+                profile=gflow_profile,
             )
         s_mp3 = work / "audio" / "short_voice.mp3"
         s_srt = work / "audio" / "short_voice.srt"

@@ -95,25 +95,18 @@ def _render_ken_burns_segment(
     dur = _probe_duration(audio_path)
     frames = max(30, int(dur * fps))
 
-    # Render zoompan at 1280x720 then lanczos-upscale + unsharp to 2K for 4x faster rendering
-    zp_w, zp_h = (720, 1280) if width < height else (1280, 720)
-    mode = motion_idx % 4
-    if mode == 0:
-        zp_expr = "z='min(zoom+0.0006,1.18)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-    elif mode == 1:
-        zp_expr = "z='if(lte(zoom,1.0),1.18,max(1.001,zoom-0.0006))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-    elif mode == 2:
-        zp_expr = f"z='1.12':x='(iw-iw/zoom)*on/{frames}':y='ih/2-(ih/zoom/2)'"
+    # Supersample 2x before zoompan at native output resolution to eliminate pixel-stepping jitter
+    ss_w, ss_h = width * 2, height * 2
+    if motion_idx % 2 == 0:
+        zp_expr = "z='min(zoom+0.00035,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
     else:
-        zp_expr = f"z='1.12':x='(iw-iw/zoom)*(1-on/{frames})':y='ih/2-(ih/zoom/2)'"
+        zp_expr = "z='if(lte(zoom,1.0),1.10,max(1.001,zoom-0.00035))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
 
     vf_parts = [
-        f"scale={zp_w * 2}:{zp_h * 2}:force_original_aspect_ratio=increase",
-        f"crop={zp_w * 2}:{zp_h * 2}",
-        f"zoompan={zp_expr}:d={frames}:s={zp_w}x{zp_h}:fps={fps}",
-        f"scale={width}:{height}:flags=lanczos",
-        "unsharp=5:5:0.6:5:5:0.0",
-        "vignette=PI/5",
+        f"scale={ss_w}:{ss_h}:force_original_aspect_ratio=increase:flags=lanczos",
+        f"crop={ss_w}:{ss_h}",
+        f"zoompan={zp_expr}:d={frames}:s={width}x{height}:fps={fps}",
+        "vignette=PI/6",
         "format=yuv420p",
     ]
     if srt_path and srt_path.exists() and srt_path.stat().st_size > 0:
@@ -293,7 +286,7 @@ def assemble_short(work: Path, encoder: str) -> Path:
         frames = max(30, int(per_scene * 30))
         z_expr = "min(zoom+0.0012,1.18)" if idx % 2 == 0 else "if(lte(zoom,1.0),1.18,max(1.001,zoom-0.0012))"
         vf = (
-            "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+            "scale=2160:3840:force_original_aspect_ratio=increase:flags=lanczos,crop=2160:3840,"
             f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=1080x1920:fps=30,"
             "format=yuv420p"
         )
