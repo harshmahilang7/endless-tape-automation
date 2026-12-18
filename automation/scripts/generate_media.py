@@ -361,57 +361,49 @@ def synthesize_chime_sfx(out_wav: Path, duration_sec: float = 2.2) -> Path:
 
 def mix_chapter_audio(
     voice_mp3: Path,
-    pad_wav: Path,
+    pad_wav: Path | None,
     out_wav: Path,
     sfx_wav: Path | None = None,
 ) -> Path:
-    """Mix TTS narration with looped ambient pad (+ optional transition chime) and master to -18 LUFS."""
-    if sfx_wav and sfx_wav.exists():
-        cmd = [
-            "ffmpeg",
-            "-y",
-            "-i",
-            str(voice_mp3),
-            "-stream_loop",
-            "-1",
-            "-i",
-            str(pad_wav),
-            "-i",
-            str(sfx_wav),
-            "-filter_complex",
-            (
-                "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=450|450,apad=pad_dur=1.2[v];"
-                "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.07[bg];"
-                "[2:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.20[sfx];"
-                "[v][bg][sfx]amix=inputs=3:duration=first:dropout_transition=2,"
-                "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
-            ),
-            "-map",
-            "[out]",
-            str(out_wav),
-        ]
+    """Mix TTS narration with optional real BGM (+ optional transition chime) and master to -18 LUFS."""
+    inputs = ["-i", str(voice_mp3)]
+    has_bgm = bool(pad_wav and pad_wav.exists())
+    has_sfx = bool(sfx_wav and sfx_wav.exists())
+
+    if has_bgm:
+        inputs.extend(["-stream_loop", "-1", "-i", str(pad_wav)])
+    if has_sfx:
+        inputs.extend(["-i", str(sfx_wav)])
+
+    if has_bgm and has_sfx:
+        fc = (
+            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=450|450,apad=pad_dur=1.0[v];"
+            "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.12[bg];"
+            "[2:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.18[sfx];"
+            "[v][bg][sfx]amix=inputs=3:duration=first:dropout_transition=2,"
+            "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
+        )
+    elif has_bgm:
+        fc = (
+            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=pad_dur=1.0[v];"
+            "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.12[bg];"
+            "[v][bg]amix=inputs=2:duration=first:dropout_transition=2,"
+            "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
+        )
+    elif has_sfx:
+        fc = (
+            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=450|450,apad=pad_dur=1.0[v];"
+            "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.18[sfx];"
+            "[v][sfx]amix=inputs=2:duration=first:dropout_transition=2,"
+            "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
+        )
     else:
-        cmd = [
-            "ffmpeg",
-            "-y",
-            "-i",
-            str(voice_mp3),
-            "-stream_loop",
-            "-1",
-            "-i",
-            str(pad_wav),
-            "-filter_complex",
-            (
-                "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=pad_dur=1.2[v];"
-                "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.07[bg];"
-                "[v][bg]amix=inputs=2:duration=first:dropout_transition=2,"
-                "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
-            ),
-            "-map",
-            "[out]",
-            str(out_wav),
-        ]
-    _run(cmd)
+        fc = (
+            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=pad_dur=1.0,"
+            "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
+        )
+
+    _run(["ffmpeg", "-y", *inputs, "-filter_complex", fc, "-map", "[out]", str(out_wav)])
     return out_wav
 
 
@@ -520,11 +512,10 @@ def main() -> None:
     ref_wav = Path(args.ref_voice) if args.ref_voice else None
     gflow_profile = args.gflow_profile.strip()
 
-    pad_wav = synthesize_ambient_pad(
-        work / "audio" / "pad_60s.wav",
-        mood=plan.get("music_mood", "devotional_flute"),
-        nature_prompt=plan.get("nature_prompt", ""),
-    )
+    bgm_file = Path("assets/bgm.mp3")
+    if not bgm_file.exists():
+        bgm_file = Path("assets/bgm.wav")
+    pad_wav: Path | None = bgm_file if bgm_file.exists() else None
     sfx_wav = synthesize_chime_sfx(work / "audio" / "sfx_chime.wav")
 
     if args.mode in ("long", "both"):

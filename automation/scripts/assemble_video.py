@@ -132,7 +132,7 @@ def _render_ken_burns_segment(
     if srt_path and srt_path.exists() and srt_path.stat().st_size > 0:
         esc = str(srt_path).replace("\\", "/").replace(":", "\\:")
         vf_parts.append(
-            f"subtitles='{esc}':original_size={width}x{height}:force_style='FontName=DejaVu Sans,FontSize=54,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,Outline=3,Shadow=1,Alignment=2,MarginV=85'"
+            f"subtitles='{esc}':original_size={width}x{height}:force_style='FontName=DejaVu Sans,FontSize=28,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,Outline=2,Shadow=1,Alignment=2,MarginV=36'"
         )
 
     if logo_path and logo_path.exists():
@@ -358,13 +358,13 @@ def assemble_short(
 
     final_short = work / "final_short.mp4"
     esc_srt = str(srt).replace("\\", "/").replace(":", "\\:")
-    # Safe-zone Shorts captions: lower-center above title bar (MarginV=420), clear of right buttons (MarginR=170) & top bar
+    # Safe-zone Shorts captions: lower-center above title bar (MarginV=380), clear of right buttons (MarginR=170) & top bar
     sub_filter = (
         f"subtitles='{esc_srt}':original_size=1080x1920:"
-        "force_style='FontName=DejaVu Sans,FontSize=54,Bold=1,PrimaryColour=&H0000D7FF,"
-        "OutlineColour=&H00000000,Outline=4,Shadow=2,Alignment=2,MarginV=420,MarginL=80,MarginR=170'"
+        "force_style='FontName=DejaVu Sans,FontSize=42,Bold=1,PrimaryColour=&H00FFFFFF,"
+        "OutlineColour=&H00000000,Outline=3,Shadow=2,Alignment=2,MarginV=380,MarginL=80,MarginR=170'"
     )
-    short_logo = _pick_logo(imgs[0], light_logo, dark_logo, "tl")
+    short_logo = light_logo if (light_logo and light_logo.exists()) else _pick_logo(imgs[0], light_logo, dark_logo, "tl")
     if short_logo and short_logo.exists():
         fc = f"[0:v]{sub_filter}[sub];[2:v]scale=96:-1[lg];[sub][lg]overlay=42:190[vout]"
         _run(
