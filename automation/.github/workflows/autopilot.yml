@@ -1,0 +1,91 @@
+name: Stories of God Autopilot
+
+on:
+  schedule:
+    - cron: '0 5 * * *' # 10:30 AM IST daily
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Output mode'
+        required: true
+        default: 'both'
+        type: choice
+        options: [both, long, short]
+      duration:
+        description: 'Long video duration (minutes, 10-30)'
+        required: false
+        default: '15'
+      language:
+        description: 'Narration language (hi or en)'
+        required: false
+        default: 'hi'
+      topic:
+        description: 'Optional custom story topic'
+        required: false
+        default: ''
+      credit_mode:
+        description: 'Flow credit mode'
+        required: false
+        default: 'zero'
+        type: choice
+        options: [zero, hybrid]
+
+jobs:
+  autopilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install system tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg xvfb fonts-dejavu-core
+
+      - name: Cache HuggingFace TTS model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-indic-parler-tts-v1
+
+      - name: Install Python dependencies
+        run: |
+          pip install -r automation/requirements.txt
+          pip install "torch==2.5.1" "protobuf>=5.26" soundfile transformers parler-tts --extra-index-url https://download.pytorch.org/whl/cpu
+          playwright install chromium
+
+      - name: Restore gflow session
+        if: env.GFLOW_ENC_KEY != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GFLOW_ENC_KEY: ${{ secrets.GFLOW_ENC_KEY }}
+        run: |
+          gh release download gflow-session -p "gflow_linux.tgz.enc" -D /tmp || true
+          if [ -f /tmp/gflow_linux.tgz.enc ]; then
+            openssl enc -aes-256-cbc -d -pbkdf2 -in /tmp/gflow_linux.tgz.enc -out /tmp/gflow_linux.tgz -pass env:GFLOW_ENC_KEY
+            tar -xzf /tmp/gflow_linux.tgz -C "$HOME"
+          fi
+
+      - name: Run Stories of God Autopilot
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SHEET_WEBHOOK_URL: ${{ secrets.SHEET_WEBHOOK_URL }}
+        run: |
+          cd automation
+          xvfb-run -a python run_autopilot.py \
+            --mode "${{ github.event.inputs.mode || 'both' }}" \
+            --duration "${{ github.event.inputs.duration || '15' }}" \
+            --language "${{ github.event.inputs.language || 'en' }}" \
+            --topic "${{ github.event.inputs.topic || '' }}" \
+            --credit-mode "${{ github.event.inputs.credit_mode || 'zero' }}" \
+            --encoder cpu \
+            --strict-gflow

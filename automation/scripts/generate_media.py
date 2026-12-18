@@ -1,0 +1,515 @@
+"""Media Generator: gflow nano2 images (0 credits) + edge-tts voice + -18 LUFS audio + Thumbnail."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import math
+import os
+import shlex
+import subprocess
+import wave
+from pathlib import Path
+
+import edge_tts
+import numpy as np
+from PIL import Image, ImageDraw, ImageEnhance, ImageFont
+
+from watermark import clean_image_watermark, clean_video_watermark
+
+
+def _run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess:
+    print(f"[media] $ {' '.join(shlex.quote(c) for c in cmd)}")
+    return subprocess.run(cmd, check=check)
+
+
+def generate_gflow_image(
+    prompt: str,
+    out_path: Path,
+    aspect: str = "16:9",
+    strict: bool = True,
+) -> Path:
+    """Generate a 0-credit image using `gflow image t2i --model nano2` and clean watermark."""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "gflow",
+        "image",
+        "t2i",
+        "--model",
+        "nano2",
+        "--aspect",
+        aspect,
+        "--prompt",
+        prompt,
+        "--output",
+        str(out_path),
+    ]
+    try:
+        _run(cmd, check=True)
+        if out_path.exists():
+            clean_image_watermark(out_path, out_path)
+            return out_path
+    except Exception as exc:
+        if strict:
+            raise RuntimeError(f"gflow image generation failed: {exc}") from exc
+        print(f"[media] Warning: gflow failed ({exc}), generating placeholder frame.")
+
+    # Fallback placeholder only when --strict-gflow is False
+    w, h = (1080, 1920) if aspect == "9:16" else (1920, 1080)
+    img = Image.new("RGB", (w, h), (22, 16, 36))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([40, 40, w - 40, h - 40], outline=(212, 175, 55), width=4)
+    img.save(out_path)
+    return out_path
+
+
+def generate_gflow_hero_video(
+    image_path: Path,
+    prompt: str,
+    out_path: Path,
+) -> Path | None:
+    """Optional hybrid mode: 1 hero 10s i2v clip + 1080p upscale (0 upscale credits)."""
+    raw_vid = out_path.with_name("hero_raw.mp4")
+    up_vid = out_path.with_name("hero_1080p.mp4")
+    try:
+        _run(
+            [
+                "gflow",
+                "video",
+                "i2v",
+                "--model",
+                "omni-1.2-flash",
+                "--initial-frame",
+                str(image_path),
+                "--prompt",
+                prompt,
+                "--output",
+                str(raw_vid),
+            ]
+        )
+        _run(
+            [
+                "gflow",
+                "video",
+                "upscale",
+                "--scale",
+                "1080p",
+                "--input",
+                str(raw_vid),
+                "--output",
+                str(up_vid),
+            ]
+        )
+        clean_video_watermark(up_vid, out_path)
+        return out_path
+    except Exception as exc:
+        print(f"[media] Hero i2v skipped/failed: {exc}")
+        return None
+
+
+async def _tts_with_srt(
+    text: str,
+    voice: str,
+    mp3_path: Path,
+    srt_path: Path,
+    rate: str = "-8%",
+    pitch: str = "-6Hz",
+) -> None:
+    mp3_path.parent.mkdir(parents=True, exist_ok=True)
+    last_err: Exception | None = None
+    for attempt in range(3):
+        try:
+            communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
+            submaker = edge_tts.SubMaker()
+            with open(mp3_path, "wb") as f:
+                async for chunk in communicate.stream():
+                    if chunk["type"] == "audio":
+                        f.write(chunk["data"])
+                    elif chunk["type"] in ("WordBoundary", "SentenceBoundary"):
+                        if hasattr(submaker, "feed"):
+                            submaker.feed(chunk)
+                        else:
+                            submaker.create_sub((chunk["offset"], chunk["duration"]), chunk["text"])
+            srt_text = submaker.get_srt() if hasattr(submaker, "get_srt") else submaker.generate_subs()
+            srt_path.write_text(srt_text, encoding="utf-8")
+            return
+        except Exception as exc:
+            last_err = exc
+            await asyncio.sleep(1.5 * (attempt + 1))
+    raise RuntimeError(f"edge-tts failed after 3 attempts: {last_err}")
+
+
+_XTTS_MODEL = None
+_PARLER_STATE = None
+
+
+def _write_proportional_srt(text: str, audio_path: Path, srt_path: Path) -> None:
+    import re
+    dur_out = subprocess.check_output(
+        [
+            "ffprobe", "-v", "error", "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1", str(audio_path),
+        ],
+        text=True,
+    ).strip()
+    total_dur = max(1.0, float(dur_out))
+    words = text.strip().split()
+    chunks_txt = [" ".join(words[i : i + 4]) for i in range(0, len(words), 4)] or [text.strip()]
+    total_chars = max(1, sum(len(c) for c in chunks_txt))
+
+    def _fmt(sec: float) -> str:
+        ms = int((sec % 1) * 1000)
+        tot = int(sec)
+        h, r = divmod(tot, 3600)
+        m, s = divmod(r, 60)
+        return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+    lines: list[str] = []
+    cur = 0.0
+    for idx, chunk in enumerate(chunks_txt, 1):
+        span = total_dur * (len(chunk) / total_chars)
+        lines.append(f"{idx}\n{_fmt(cur)} --> {_fmt(cur + span)}\n{chunk}\n")
+        cur += span
+    srt_path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def _synthesize_parler(text: str, out_wav: Path, srt_path: Path) -> None:
+    """$0 Unlimited realistic Hindi narration via AI4Bharat indic-parler-tts (runs on GitHub Actions CPU or GPU)."""
+    global _PARLER_STATE
+    import re
+    import soundfile as sf
+    import torch
+    from parler_tts import ParlerTTSForConditionalGeneration
+    from transformers import AutoTokenizer
+
+    if _PARLER_STATE is None:
+        device = "cuda:0" if torch.cuda.is_available() else "cpu"
+        model_id = "ai4bharat/indic-parler-tts"
+        hf_token = os.getenv("HF_TOKEN") or None
+        print(f"[media] Loading {model_id} on {device}...")
+        model = ParlerTTSForConditionalGeneration.from_pretrained(model_id, token=hf_token).to(device)
+        tok = AutoTokenizer.from_pretrained(model_id, token=hf_token)
+        desc_tok = AutoTokenizer.from_pretrained(model.config.text_encoder._name_or_path, token=hf_token)
+        _PARLER_STATE = (model, tok, desc_tok, device)
+
+    model, tok, desc_tok, device = _PARLER_STATE
+    description = (
+        "Rohit speaks in a deep, energetic, expressive Indian Hindi documentary narrator tone "
+        "with crisp studio microphone quality and no background noise."
+    )
+    desc_ids = desc_tok(description, return_tensors="pt").to(device)
+
+    sents = [s.strip() for s in re.split(r"(?<=[।.!?])\s+", text.strip()) if s.strip()] or [text.strip()]
+    chunks: list[np.ndarray] = []
+    pause = np.zeros(int(model.config.sampling_rate * 0.35), dtype=np.float32)
+
+    for sent in sents:
+        prompt_ids = tok(sent, return_tensors="pt").to(device)
+        with torch.no_grad():
+            gen = model.generate(
+                input_ids=desc_ids.input_ids,
+                attention_mask=desc_ids.attention_mask,
+                prompt_input_ids=prompt_ids.input_ids,
+                prompt_attention_mask=prompt_ids.attention_mask,
+            )
+        chunks.append(gen.cpu().numpy().squeeze().astype(np.float32))
+        chunks.append(pause)
+
+    audio = np.concatenate(chunks) if chunks else np.zeros(16000, dtype=np.float32)
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(str(out_wav), audio, model.config.sampling_rate)
+    _write_proportional_srt(text, out_wav, srt_path)
+
+
+def _synthesize_xtts(text: str, ref_wav: Path, out_wav: Path, srt_path: Path, language: str = "hi") -> None:
+    """$0 Unlimited realistic Hindi voice cloning via Coqui XTTS-v2 (Colab T4 / GPU)."""
+    global _XTTS_MODEL
+    import torch
+    from TTS.api import TTS
+
+    if _XTTS_MODEL is None:
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        print(f"[media] Loading XTTS-v2 on {device}...")
+        _XTTS_MODEL = TTS("tts_models/multilingual/multi-dataset/xtts_v2").to(device)
+
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    _XTTS_MODEL.tts_to_file(
+        text=text,
+        speaker_wav=str(ref_wav),
+        language=language,
+        file_path=str(out_wav),
+        split_sentences=True,
+    )
+    _write_proportional_srt(text, out_wav, srt_path)
+
+
+def synthesize_tts(
+    text: str,
+    voice: str,
+    audio_path: Path,
+    srt_path: Path,
+    tts_engine: str = "auto",
+    ref_wav: Path | None = None,
+    language: str = "hi",
+) -> Path:
+    if tts_engine == "parler":
+        wav_path = audio_path.with_suffix(".wav")
+        _synthesize_parler(text, wav_path, srt_path)
+        return wav_path
+
+    use_xtts = tts_engine == "xtts" or (tts_engine == "auto" and ref_wav and ref_wav.exists())
+    if use_xtts:
+        if not (ref_wav and ref_wav.exists()):
+            raise FileNotFoundError(f"XTTS requested but reference audio not found: {ref_wav}")
+        try:
+            wav_path = audio_path.with_suffix(".wav")
+            _synthesize_xtts(text, ref_wav, wav_path, srt_path, language=language)
+            return wav_path
+        except Exception as exc:
+            if tts_engine == "xtts":
+                raise
+            print(f"[media] XTTS unavailable ({exc}), falling back to edge-tts.")
+
+    asyncio.run(_tts_with_srt(text, voice, audio_path, srt_path))
+    return audio_path
+
+
+def synthesize_ambient_pad(
+    out_wav: Path,
+    duration_sec: int = 60,
+    mood: str = "devotional_flute",
+    nature_prompt: str = "",
+) -> Path:
+    """Generate a seamless 60s stereo devotional/ambient pad + optional nature layer."""
+    sr = 44100
+    n = sr * duration_sec
+    t = np.linspace(0, duration_sec, n, endpoint=False)
+
+    # 432Hz / 528Hz harmonic drone based on mood
+    base_hz = 136.1 if mood == "cosmic_om" else 144.0  # Om (C# 136.1Hz) or 432Hz/3
+    fifth_hz = base_hz * 1.5
+    octave_hz = base_hz * 2.0
+
+    # Smooth periodic LFO so loop is seamless at t=0 and t=duration_sec
+    lfo_l = 0.75 + 0.25 * np.sin(2 * math.pi * (1.0 / 15.0) * t)
+    lfo_r = 0.75 + 0.25 * np.cos(2 * math.pi * (1.0 / 15.0) * t)
+
+    pad = (
+        0.45 * np.sin(2 * math.pi * base_hz * t)
+        + 0.30 * np.sin(2 * math.pi * fifth_hz * t)
+        + 0.15 * np.sin(2 * math.pi * octave_hz * t)
+    )
+
+    left = pad * lfo_l
+    right = pad * lfo_r
+
+    if nature_prompt.strip():
+        rng = np.random.default_rng(42)
+        white = rng.normal(0, 0.08, n)
+        # Simple 1-pole lowpass for gentle rain/river warmth
+        pink = np.zeros(n)
+        acc = 0.0
+        for i in range(n):
+            acc = 0.96 * acc + 0.04 * white[i]
+            pink[i] = acc
+        left += pink * 0.45
+        right += np.roll(pink, 441) * 0.45
+
+    stereo = np.vstack([left, right]).T
+    peak = np.max(np.abs(stereo)) or 1.0
+    stereo = (stereo / peak * 0.35 * 32767).astype(np.int16)
+
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(out_wav), "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(stereo.tobytes())
+    return out_wav
+
+
+def mix_chapter_audio(
+    voice_mp3: Path,
+    pad_wav: Path,
+    out_wav: Path,
+) -> Path:
+    """Mix TTS narration with looped ambient pad and master to -18 LUFS."""
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-i",
+        str(voice_mp3),
+        "-stream_loop",
+        "-1",
+        "-i",
+        str(pad_wav),
+        "-filter_complex",
+        (
+            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=pad_dur=1.2[v];"
+            "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.16[bg];"
+            "[v][bg]amix=inputs=2:duration=first:dropout_transition=2,"
+            "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
+        ),
+        "-map",
+        "[out]",
+        str(out_wav),
+    ]
+    _run(cmd)
+    return out_wav
+
+
+def build_thumbnail(
+    bg_image: Path,
+    title_text: str,
+    subtitle_text: str,
+    out_path: Path,
+    logo_path: Path | None = None,
+) -> Path:
+    """Create 1280x720 YouTube thumbnail with serif title and top-right logo."""
+    img = Image.open(bg_image).convert("RGBA").resize((1280, 720), Image.Resampling.LANCZOS)
+    img = ImageEnhance.Contrast(img).enhance(1.12)
+
+    # Dark left/bottom gradient for crisp text readability
+    overlay = Image.new("RGBA", (1280, 720), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+    for x in range(720):
+        alpha = int(195 * (1 - x / 720))
+        odraw.line([(x, 0), (x, 720)], fill=(10, 8, 18, alpha))
+    img = Image.alpha_composite(img, overlay)
+
+    draw = ImageDraw.Draw(img)
+    font_candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+        "C:/Windows/Fonts/georgiab.ttf",
+        "C:/Windows/Fonts/timesbd.ttf",
+    ]
+    font_lg = None
+    font_sm = None
+    for fp in font_candidates:
+        if Path(fp).exists():
+            font_lg = ImageFont.truetype(fp, 74)
+            font_sm = ImageFont.truetype(fp, 38)
+            break
+    if font_lg is None:
+        font_lg = ImageFont.load_default()
+        font_sm = ImageFont.load_default()
+
+    # Wrap title text
+    words = title_text.upper().split()
+    lines: list[str] = []
+    cur = ""
+    for w in words:
+        test = f"{cur} {w}".strip()
+        if len(test) <= 14:
+            cur = test
+        else:
+            if cur:
+                lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+
+    y = 190
+    for line in lines[:3]:
+        draw.text((64, y + 4), line, font=font_lg, fill=(0, 0, 0, 220))
+        draw.text((60, y), line, font=font_lg, fill=(255, 220, 120, 255))
+        y += 88
+
+    if subtitle_text:
+        draw.text((62, y + 20), subtitle_text, font=font_sm, fill=(245, 245, 245, 240))
+
+    if logo_path and logo_path.exists():
+        logo = Image.open(logo_path).convert("RGBA")
+        logo.thumbnail((130, 130), Image.Resampling.LANCZOS)
+        img.alpha_composite(logo, (1280 - logo.width - 28, 24))
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.convert("RGB").save(out_path, "JPEG", quality=94)
+    return out_path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Generate story media assets.")
+    parser.add_argument("--plan", default="work/plan.json")
+    parser.add_argument("--work-dir", default="work")
+    parser.add_argument("--mode", choices=["long", "short", "both"], default="both")
+    parser.add_argument("--credit-mode", choices=["zero", "hybrid"], default="zero")
+    parser.add_argument("--tts-engine", choices=["auto", "parler", "xtts", "edge"], default="auto")
+    parser.add_argument("--ref-voice", default="assets/narrator_ref.wav")
+    parser.add_argument("--strict-gflow", action="store_true")
+    parser.add_argument("--logo", default="../Endliess tape logo.png")
+    args = parser.parse_args()
+
+    work = Path(args.work_dir)
+    plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+    lang = plan.get("language", "hi")
+    voice = plan.get("voice", "hi-IN-MadhurNeural" if lang.startswith("hi") else "en-US-AndrewNeural")
+    ref_wav = Path(args.ref_voice) if args.ref_voice else None
+
+    pad_wav = synthesize_ambient_pad(
+        work / "audio" / "pad_60s.wav",
+        mood=plan.get("music_mood", "devotional_flute"),
+        nature_prompt=plan.get("nature_prompt", ""),
+    )
+
+    if args.mode in ("long", "both"):
+        if plan.get("hook"):
+            hook_img = work / "images" / "scene_00.png"
+            first_ch_prompt = (plan.get("chapters") or [{}])[0].get("image_prompt", "35mm divine cinematic scene")
+            generate_gflow_image(first_ch_prompt, hook_img, aspect="16:9", strict=args.strict_gflow)
+            h_file = synthesize_tts(
+                plan["hook"], voice, work / "audio" / "hook.mp3", work / "audio" / "hook.srt",
+                tts_engine=args.tts_engine, ref_wav=ref_wav, language=lang,
+            )
+            mix_chapter_audio(h_file, pad_wav, work / "audio" / "hook_mix.wav")
+
+        for idx, ch in enumerate(plan.get("chapters", [])):
+            img_path = work / "images" / f"scene_{idx:02d}.png"
+            if not img_path.exists():
+                generate_gflow_image(ch["image_prompt"], img_path, aspect="16:9", strict=args.strict_gflow)
+
+            if idx == 0 and args.credit_mode == "hybrid" and plan.get("hero_video_prompt"):
+                generate_gflow_hero_video(img_path, plan["hero_video_prompt"], work / "video" / "hero.mp4")
+
+            mp3 = work / "audio" / f"ch_{idx:02d}.mp3"
+            srt = work / "audio" / f"ch_{idx:02d}.srt"
+            mix = work / "audio" / f"ch_{idx:02d}_mix.wav"
+            voice_file = synthesize_tts(
+                ch["narration"], voice, mp3, srt,
+                tts_engine=args.tts_engine, ref_wav=ref_wav, language=lang,
+            )
+            mix_chapter_audio(voice_file, pad_wav, mix)
+
+        logo_path = Path(args.logo) if args.logo else None
+        build_thumbnail(
+            work / "images" / "scene_00.png",
+            plan.get("thumb_text", "DIVINE STORY"),
+            plan.get("thumb_subtitle", ""),
+            work / "thumbnail.jpg",
+            logo_path=logo_path if (logo_path and logo_path.exists()) else None,
+        )
+
+    if args.mode in ("short", "both") and plan.get("short"):
+        short = plan["short"]
+        for idx, p in enumerate(short.get("image_prompts", [])[:4]):
+            generate_gflow_image(
+                p,
+                work / "images" / f"short_{idx:02d}.png",
+                aspect="9:16",
+                strict=args.strict_gflow,
+            )
+        s_mp3 = work / "audio" / "short_voice.mp3"
+        s_srt = work / "audio" / "short_voice.srt"
+        s_mix = work / "audio" / "short_mix.wav"
+        s_voice_file = synthesize_tts(
+            short["narration"], voice, s_mp3, s_srt,
+            tts_engine=args.tts_engine, ref_wav=ref_wav, language=lang,
+        )
+        mix_chapter_audio(s_voice_file, pad_wav, s_mix)
+
+    print("[media] All media assets generated successfully.")
+
+
+if __name__ == "__main__":
+    main()

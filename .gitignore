@@ -1,0 +1,11 @@
+.venv/
+.venv311/
+**/__pycache__/
+*.pyc
+automation/work/
+automation/demo_work/
+automation/demo_hindi/
+gflow/.venv/
+local_audio/.venv/
+logs/
+exports/
