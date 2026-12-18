@@ -329,32 +329,80 @@ def synthesize_ambient_pad(
     return out_wav
 
 
+def synthesize_chime_sfx(out_wav: Path, duration_sec: float = 2.2) -> Path:
+    """Generate a soft, resonant temple bell chime SFX for chapter transitions."""
+    sr = 44100
+    n = int(sr * duration_sec)
+    t = np.linspace(0, duration_sec, n, endpoint=False)
+    # Harmonic temple bell partials (528Hz fundamental + overtones) with exponential decay
+    bell = (
+        0.55 * np.sin(2 * math.pi * 528.0 * t) * np.exp(-2.4 * t)
+        + 0.25 * np.sin(2 * math.pi * 1056.0 * t) * np.exp(-3.6 * t)
+        + 0.12 * np.sin(2 * math.pi * 1584.0 * t) * np.exp(-4.8 * t)
+    )
+    stereo = np.vstack([bell, bell]).T
+    stereo = (stereo * 0.28 * 32767).astype(np.int16)
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(out_wav), "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(stereo.tobytes())
+    return out_wav
+
+
 def mix_chapter_audio(
     voice_mp3: Path,
     pad_wav: Path,
     out_wav: Path,
+    sfx_wav: Path | None = None,
 ) -> Path:
-    """Mix TTS narration with looped ambient pad and master to -18 LUFS."""
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-i",
-        str(voice_mp3),
-        "-stream_loop",
-        "-1",
-        "-i",
-        str(pad_wav),
-        "-filter_complex",
-        (
-            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=pad_dur=1.2[v];"
-            "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.16[bg];"
-            "[v][bg]amix=inputs=2:duration=first:dropout_transition=2,"
-            "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
-        ),
-        "-map",
-        "[out]",
-        str(out_wav),
-    ]
+    """Mix TTS narration with looped ambient pad (+ optional transition chime) and master to -18 LUFS."""
+    if sfx_wav and sfx_wav.exists():
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-i",
+            str(voice_mp3),
+            "-stream_loop",
+            "-1",
+            "-i",
+            str(pad_wav),
+            "-i",
+            str(sfx_wav),
+            "-filter_complex",
+            (
+                "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=450|450,apad=pad_dur=1.2[v];"
+                "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.16[bg];"
+                "[2:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.35[sfx];"
+                "[v][bg][sfx]amix=inputs=3:duration=first:dropout_transition=2,"
+                "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
+            ),
+            "-map",
+            "[out]",
+            str(out_wav),
+        ]
+    else:
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-i",
+            str(voice_mp3),
+            "-stream_loop",
+            "-1",
+            "-i",
+            str(pad_wav),
+            "-filter_complex",
+            (
+                "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,apad=pad_dur=1.2[v];"
+                "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.16[bg];"
+                "[v][bg]amix=inputs=2:duration=first:dropout_transition=2,"
+                "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
+            ),
+            "-map",
+            "[out]",
+            str(out_wav),
+        ]
     _run(cmd)
     return out_wav
 
@@ -452,6 +500,7 @@ def main() -> None:
         mood=plan.get("music_mood", "devotional_flute"),
         nature_prompt=plan.get("nature_prompt", ""),
     )
+    sfx_wav = synthesize_chime_sfx(work / "audio" / "sfx_chime.wav")
 
     if args.mode in ("long", "both"):
         if plan.get("hook"):
@@ -479,7 +528,7 @@ def main() -> None:
                 ch["narration"], voice, mp3, srt,
                 tts_engine=args.tts_engine, ref_wav=ref_wav, language=lang,
             )
-            mix_chapter_audio(voice_file, pad_wav, mix)
+            mix_chapter_audio(voice_file, pad_wav, mix, sfx_wav=sfx_wav)
 
         logo_path = Path(args.logo) if args.logo else None
         build_thumbnail(

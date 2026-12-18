@@ -148,7 +148,9 @@ def _call_groq_json(prompt: str) -> dict[str, Any]:
                     {
                         "role": "system",
                         "content": (
-                            "You are an expert YouTube devotional & mythological storyteller. "
+                            "You are a deeply respectful, authentic Hindu mythological & devotional storyteller. "
+                            "Stay strictly faithful to traditional Puranas, Valmiki Ramayana, Mahabharata, and Srimad Bhagavatam. "
+                            "Never distort scriptures, invent disrespectful plots, or include anything offensive to Hindu deities or devotees. "
                             "Return ONLY valid JSON with no markdown fences or extra commentary."
                         ),
                     },
@@ -203,7 +205,8 @@ CURRENT YOUTUBE SEARCH TRENDS:
 {json.dumps(trends[:20], ensure_ascii=False)}
 
 REQUIREMENTS:
-- `hook`: a punchy 12-18 word opening curiosity hook in {lang_label} (first 4-5 seconds of the video — start with a shocking question or mystery, NO "welcome" or "namaskar").
+- Cultural & Scriptural Respect: Maintain a reverent, devotional tone at all times. Depict all Hindu deities (Shri Ram, Shri Krishna, Mahadev, Maa Durga, Hanuman ji, etc.) with dignity and traditional accuracy; avoid any fabricated controversy or offensive phrasing.
+- `hook`: a punchy 12-18 word opening curiosity hook in {lang_label} (first 4-5 seconds of the video — start with a respectful, intriguing question like "क्या आप जानते हैं..." or "आखिर क्यों...", NO "welcome" or "namaskar").
 - Exactly {num_chapters} chapters for the long-form story, each narration ~{words_per_chapter} words (vivid, emotional, viral documentary storytelling pacing — short punchy sentences, zero filler).
 - Each chapter MUST have a unique `image_prompt` in English describing a 35mm cinematic, photorealistic/epic painting scene (16:9 composition, warm golden/divine lighting, NO text/watermarks in image).
 - `title`: SEO-optimized <= 75 chars.
