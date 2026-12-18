@@ -139,7 +139,7 @@ def _render_ken_burns_segment(
         fc = (
             f"[0:v]{','.join(vf_parts)}[base];"
             f"[2:v]scale=150:-1[lg];"
-            f"[base][lg]overlay=W-w-48:40[vout]"
+            f"[base][lg]overlay=W-w-48:H-h-40[vout]"
         )
         cmd = [
             "ffmpeg", "-y", "-loop", "1", "-i", str(image_path), "-i", str(audio_path), "-i", str(logo_path),
@@ -208,6 +208,75 @@ def _render_card_segment(
     _run(cmd)
 
 
+def _render_multi_shot_chapter(
+    shots: list[Path],
+    audio_path: Path,
+    out_mp4: Path,
+    encoder: str,
+    srt_path: Path | None = None,
+    width: int = 2560,
+    height: int = 1440,
+    fps: int = 30,
+    logo_path: Path | None = None,
+) -> float:
+    if len(shots) <= 1:
+        return _render_ken_burns_segment(
+            shots[0], audio_path, out_mp4, encoder, srt_path=srt_path,
+            width=width, height=height, fps=fps, logo_path=logo_path,
+        )
+
+    dur = _probe_duration(audio_path)
+    per_shot = dur / len(shots)
+    sub_dir = out_mp4.parent / f"{out_mp4.stem}_shots"
+    sub_dir.mkdir(parents=True, exist_ok=True)
+
+    ss_w, ss_h = width * 2, height * 2
+    sub_clips: list[Path] = []
+    for s_idx, shot in enumerate(shots):
+        clip = sub_dir / f"s_{s_idx:02d}.mp4"
+        frames = max(30, int(per_shot * fps))
+        zp_expr = (
+            "z='min(zoom+0.00035,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+            if s_idx % 2 == 0
+            else "z='if(lte(zoom,1.0),1.10,max(1.001,zoom-0.00035))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+        )
+        vf = (
+            f"scale={ss_w}:{ss_h}:force_original_aspect_ratio=increase:flags=lanczos,"
+            f"crop={ss_w}:{ss_h},zoompan={zp_expr}:d={frames}:s={width}x{height}:fps={fps},"
+            "vignette=PI/6,format=yuv420p"
+        )
+        _run(
+            [
+                "ffmpeg", "-y", "-loop", "1", "-i", str(shot), "-t", f"{per_shot:.2f}",
+                "-vf", vf, *_encoder_flags(encoder), "-an", str(clip),
+            ]
+        )
+        sub_clips.append(clip)
+
+    clist = sub_dir / "concat.txt"
+    clist.write_text("\n".join(f"file '{c.resolve().as_posix()}'" for c in sub_clips), encoding="utf-8")
+    raw_vis = sub_dir / "vis.mp4"
+    _run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(clist), "-c:v", "copy", str(raw_vis)])
+
+    if logo_path and logo_path.exists():
+        fc = "[0:v]null[base];[2:v]scale=150:-1[lg];[base][lg]overlay=W-w-48:H-h-40[vout]"
+        _run(
+            [
+                "ffmpeg", "-y", "-i", str(raw_vis), "-i", str(audio_path), "-i", str(logo_path),
+                "-filter_complex", fc, "-map", "[vout]", "-map", "1:a",
+                *_encoder_flags(encoder), "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_mp4),
+            ]
+        )
+    else:
+        _run(
+            [
+                "ffmpeg", "-y", "-i", str(raw_vis), "-i", str(audio_path),
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_mp4),
+            ]
+        )
+    return dur
+
+
 def assemble_long_2k(
     work: Path,
     plan: dict,
@@ -249,20 +318,21 @@ def assemble_long_2k(
 
     for idx, ch in enumerate(plan.get("chapters", [])):
         seg = seg_dir / f"ch_{idx:02d}.mp4"
-        img = work / "images" / f"scene_{idx:02d}.png"
+        shots = sorted((work / "images").glob(f"scene_{idx:02d}_*.png"))
+        if not shots:
+            shots = [work / "images" / f"scene_{idx:02d}.png"]
         aud = work / "audio" / f"ch_{idx:02d}_mix.wav"
         srt = (work / "audio" / f"ch_{idx:02d}.srt") if burn_subs else None
         timestamps.append(f"{_format_ts(elapsed)} {ch['chapter_title']}")
-        dur = _render_ken_burns_segment(
-            img,
+        dur = _render_multi_shot_chapter(
+            shots,
             aud,
             seg,
             encoder,
             srt_path=srt,
             width=2560,
             height=1440,
-            motion_idx=idx + 1,
-            logo_path=_pick_logo(img, light_logo, dark_logo, "tr"),
+            logo_path=_pick_logo(shots[0], light_logo, dark_logo, "br"),
         )
         elapsed += dur
         segments.append(seg)
@@ -392,7 +462,7 @@ def main() -> None:
     parser.add_argument("--work-dir", default="work")
     parser.add_argument("--mode", choices=["long", "short", "both"], default="both")
     parser.add_argument("--encoder", choices=["auto", "nvenc", "cpu"], default="auto")
-    parser.add_argument("--no-subs", action="store_true")
+    parser.add_argument("--burn-long-subs", action="store_true", help="Burn captions into 2K long video (off by default like Mahakavya Studios)")
     parser.add_argument("--logo", default="../assets/images/logo.png")
     parser.add_argument("--dark-logo", default="../assets/images/logo_black.png")
     args = parser.parse_args()
@@ -406,7 +476,7 @@ def main() -> None:
 
     if args.mode in ("long", "both"):
         out_long = assemble_long_2k(
-            work, plan, encoder, burn_subs=not args.no_subs, light_logo=light_logo, dark_logo=dark_logo
+            work, plan, encoder, burn_subs=args.burn_long_subs, light_logo=light_logo, dark_logo=dark_logo
         )
         print(f"[assemble] Built 2K long video -> {out_long}")
 

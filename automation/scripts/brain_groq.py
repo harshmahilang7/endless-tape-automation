@@ -208,7 +208,7 @@ REQUIREMENTS:
 - Cultural & Scriptural Respect: Maintain a reverent, devotional tone at all times. Depict all Hindu deities (Shri Ram, Shri Krishna, Mahadev, Maa Durga, Hanuman ji, etc.) with dignity and traditional accuracy; avoid any fabricated controversy or offensive phrasing.
 - `hook`: a punchy 12-18 word opening curiosity hook in {lang_label} (first 4-5 seconds of the video — start with a respectful, intriguing question like "क्या आप जानते हैं..." or "आखिर क्यों...", NO "welcome" or "namaskar").
 - Exactly {num_chapters} chapters for the long-form story, each narration ~{words_per_chapter} words (vivid, emotional, viral documentary storytelling pacing — short punchy sentences, zero filler).
-- Each chapter MUST have a unique `image_prompt` in English describing a 35mm cinematic, photorealistic/epic painting scene (16:9 composition, warm golden/divine lighting, NO text/watermarks in image).
+- Each chapter MUST have a `shots` array of **3 distinct English image prompts** (Shot 1: wide establishing shot, Shot 2: medium character interaction, Shot 3: expressive close-up/reaction shot) styled as: "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, warm golden-hour or firelit lighting, shallow depth of field, rich skin/cloth/mud-hut/temple textures, expressive faces, NO text or watermarks". Also include `image_prompt` equal to `shots[0]`.
 - `title`: SEO-optimized <= 75 chars.
 - `thumb_text`: 2-4 punchy uppercase words for the thumbnail.
 - `thumb_subtitle`: 3-6 words subtitle.
@@ -237,7 +237,8 @@ Return STRICT JSON matching this schema:
     {{
       "chapter_title": "...",
       "narration": "...",
-      "image_prompt": "..."
+      "image_prompt": "...",
+      "shots": ["wide shot...", "medium shot...", "close-up shot..."]
     }}
   ],
   "short": {{

@@ -530,12 +530,19 @@ def main() -> None:
             mix_chapter_audio(h_file, pad_wav, work / "audio" / "hook_mix.wav")
 
         for idx, ch in enumerate(plan.get("chapters", [])):
-            img_path = work / "images" / f"scene_{idx:02d}.png"
-            if not img_path.exists():
-                generate_gflow_image(ch["image_prompt"], img_path, aspect="16:9", strict=args.strict_gflow, profile=gflow_profile)
+            shots = ch.get("shots") or [ch["image_prompt"]]
+            for s_idx, s_prompt in enumerate(shots):
+                img_path = work / "images" / f"scene_{idx:02d}_{s_idx}.png"
+                if s_idx == 0 and (work / "images" / f"scene_{idx:02d}.png").exists():
+                    img_path = work / "images" / f"scene_{idx:02d}.png"
+                if not img_path.exists():
+                    generate_gflow_image(s_prompt, img_path, aspect="16:9", strict=args.strict_gflow, profile=gflow_profile)
 
+            first_img = work / "images" / f"scene_{idx:02d}_0.png"
+            if not first_img.exists():
+                first_img = work / "images" / f"scene_{idx:02d}.png"
             if idx == 0 and args.credit_mode == "hybrid" and plan.get("hero_video_prompt"):
-                generate_gflow_hero_video(img_path, plan["hero_video_prompt"], work / "video" / "hero.mp4")
+                generate_gflow_hero_video(first_img, plan["hero_video_prompt"], work / "video" / "hero.mp4")
 
             mp3 = work / "audio" / f"ch_{idx:02d}.mp3"
             srt = work / "audio" / f"ch_{idx:02d}.srt"
