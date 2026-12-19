@@ -369,24 +369,24 @@ def mix_chapter_audio(
 
     if has_bgm and has_sfx:
         fc = (
-            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,equalizer=f=130:t=q:w=1.2:g=3.5,equalizer=f=4500:t=q:w=1.5:g=-2.0,acompressor=threshold=-20dB:ratio=2.5:attack=10:release=120,adelay=450|450,apad=pad_dur=1.0[v];"
-            "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.12[bg];"
-            "[2:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.18[sfx];"
-            "[v][bg][sfx]amix=inputs=3:duration=first:dropout_transition=2,"
+            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,equalizer=f=130:t=q:w=1.2:g=3.5,equalizer=f=4500:t=q:w=1.5:g=-2.0,acompressor=threshold=-20dB:ratio=2.5:attack=10:release=120,loudnorm=I=-16:TP=-1.5:LRA=11,adelay=450|450,apad=pad_dur=1.0[v];"
+            "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.045[bg];"
+            "[2:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.15[sfx];"
+            "[v][bg][sfx]amix=inputs=3:duration=first:normalize=0:dropout_transition=2,"
             "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
         )
     elif has_bgm:
         fc = (
-            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,equalizer=f=130:t=q:w=1.2:g=3.5,equalizer=f=4500:t=q:w=1.5:g=-2.0,acompressor=threshold=-20dB:ratio=2.5:attack=10:release=120,apad=pad_dur=1.0[v];"
-            "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.12[bg];"
-            "[v][bg]amix=inputs=2:duration=first:dropout_transition=2,"
+            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,equalizer=f=130:t=q:w=1.2:g=3.5,equalizer=f=4500:t=q:w=1.5:g=-2.0,acompressor=threshold=-20dB:ratio=2.5:attack=10:release=120,loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=1.0[v];"
+            "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.045[bg];"
+            "[v][bg]amix=inputs=2:duration=first:normalize=0:dropout_transition=2,"
             "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
         )
     elif has_sfx:
         fc = (
-            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,equalizer=f=130:t=q:w=1.2:g=3.5,equalizer=f=4500:t=q:w=1.5:g=-2.0,acompressor=threshold=-20dB:ratio=2.5:attack=10:release=120,adelay=450|450,apad=pad_dur=1.0[v];"
-            "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.18[sfx];"
-            "[v][sfx]amix=inputs=2:duration=first:dropout_transition=2,"
+            "[0:a]aformat=sample_rates=44100:channel_layouts=stereo,equalizer=f=130:t=q:w=1.2:g=3.5,equalizer=f=4500:t=q:w=1.5:g=-2.0,acompressor=threshold=-20dB:ratio=2.5:attack=10:release=120,loudnorm=I=-16:TP=-1.5:LRA=11,adelay=450|450,apad=pad_dur=1.0[v];"
+            "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.15[sfx];"
+            "[v][sfx]amix=inputs=2:duration=first:normalize=0:dropout_transition=2,"
             "loudnorm=I=-18:TP=-1.5:LRA=11[out]"
         )
     else:
