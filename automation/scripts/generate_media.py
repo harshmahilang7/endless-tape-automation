@@ -256,6 +256,55 @@ def _synthesize_xtts(text: str, ref_wav: Path, out_wav: Path, srt_path: Path, la
     _write_proportional_srt(text, out_wav, srt_path)
 
 
+def _synthesize_elevenlabs(text: str, out_mp3: Path, srt_path: Path) -> None:
+    """High-fidelity narration via ElevenLabs API (eleven_multilingual_v2)."""
+    import requests
+
+    api_key = os.environ["ELEVENLABS_API_KEY"]
+    voice_id = os.getenv("ELEVENLABS_VOICE_ID", "EXAVITQu4vr4xnSDxMaL")
+    resp = requests.post(
+        f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
+        headers={"xi-api-key": api_key, "Content-Type": "application/json"},
+        json={
+            "text": text,
+            "model_id": "eleven_multilingual_v2",
+            "voice_settings": {"stability": 0.45, "similarity_boost": 0.8},
+        },
+        timeout=90,
+    )
+    resp.raise_for_status()
+    out_mp3.parent.mkdir(parents=True, exist_ok=True)
+    out_mp3.write_bytes(resp.content)
+    _write_proportional_srt(text, out_mp3, srt_path)
+
+
+def _synthesize_sarvam(text: str, out_wav: Path, srt_path: Path, language: str = "hi-IN") -> None:
+    """Indian Hindi storytelling narration via Sarvam AI Bulbul TTS."""
+    import base64
+    import requests
+
+    api_key = os.environ["SARVAM_API_KEY"]
+    speaker = os.getenv("SARVAM_SPEAKER", "anushka")
+    resp = requests.post(
+        "https://api.sarvam.ai/text-to-speech",
+        headers={"api-subscription-key": api_key, "Content-Type": "application/json"},
+        json={
+            "inputs": [text[:1500]],
+            "target_language_code": language,
+            "speaker": speaker,
+            "model": "bulbul:v2",
+        },
+        timeout=90,
+    )
+    resp.raise_for_status()
+    audios = resp.json().get("audios", [])
+    if not audios:
+        raise RuntimeError("Sarvam TTS returned empty audio.")
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    out_wav.write_bytes(base64.b64decode(audios[0]))
+    _write_proportional_srt(text, out_wav, srt_path)
+
+
 def synthesize_tts(
     text: str,
     voice: str,
@@ -265,6 +314,15 @@ def synthesize_tts(
     ref_wav: Path | None = None,
     language: str = "hi",
 ) -> Path:
+    if tts_engine == "elevenlabs" or (tts_engine == "auto" and os.getenv("ELEVENLABS_API_KEY")):
+        _synthesize_elevenlabs(text, audio_path, srt_path)
+        return audio_path
+
+    if tts_engine == "sarvam" or (tts_engine == "auto" and os.getenv("SARVAM_API_KEY")):
+        wav_path = audio_path.with_suffix(".wav")
+        _synthesize_sarvam(text, wav_path, srt_path, language="hi-IN" if language.startswith("hi") else "en-IN")
+        return wav_path
+
     if tts_engine == "parler":
         wav_path = audio_path.with_suffix(".wav")
         _synthesize_parler(text, wav_path, srt_path)
@@ -281,7 +339,12 @@ def synthesize_tts(
         except Exception as exc:
             if tts_engine == "xtts":
                 raise
-            print(f"[media] XTTS unavailable ({exc}), falling back to edge-tts.")
+            print(f"[media] XTTS unavailable ({exc}), falling back.")
+
+    if tts_engine == "auto" and os.getenv("HF_TOKEN"):
+        wav_path = audio_path.with_suffix(".wav")
+        _synthesize_parler(text, wav_path, srt_path)
+        return wav_path
 
     asyncio.run(_tts_with_srt(text, voice, audio_path, srt_path))
     return audio_path
@@ -490,7 +553,7 @@ def main() -> None:
     parser.add_argument("--mode", choices=["long", "short", "both"], default="both")
     parser.add_argument("--credit-mode", choices=["zero", "hybrid", "full"], default="zero")
     parser.add_argument("--video-model", default="veo-lite")
-    parser.add_argument("--tts-engine", choices=["auto", "parler", "xtts", "edge"], default="auto")
+    parser.add_argument("--tts-engine", choices=["auto", "elevenlabs", "sarvam", "parler", "xtts", "edge"], default="auto")
     parser.add_argument("--ref-voice", default="assets/narrator_ref.wav")
     parser.add_argument("--gflow-profile", default=os.getenv("GFLOW_PROFILE", ""))
     parser.add_argument("--strict-gflow", action="store_true")

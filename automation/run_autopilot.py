@@ -25,7 +25,7 @@ def main() -> None:
     parser.add_argument("--language", default="hi", help="hi or en")
     parser.add_argument("--topic", default="", help="Optional custom story topic")
     parser.add_argument("--credit-mode", choices=["zero", "hybrid", "full"], default="hybrid")
-    parser.add_argument("--tts-engine", choices=["auto", "parler", "xtts", "edge"], default="parler")
+    parser.add_argument("--tts-engine", choices=["auto", "elevenlabs", "sarvam", "parler", "xtts", "edge"], default="auto")
     parser.add_argument("--ref-voice", default="assets/narrator_ref.wav")
     parser.add_argument("--encoder", choices=["auto", "nvenc", "cpu"], default="auto")
     parser.add_argument("--strict-gflow", action="store_true")
