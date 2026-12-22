@@ -244,6 +244,58 @@
     async function refreshAll() {
       const token = document.getElementById("token").value.trim();
       const botsBody = document.getElementById("botsBody");
+      const statLock = document.getElementById("statLock");
+      const statOwner = document.getElementById("statOwner");
+      const statCooldown = document.getElementById("statCooldown");
+      const logBody = document.getElementById("lockLogBody");
+      const flowNow = document.getElementById("flowNow");
+      const flowLast = document.getElementById("flowLast");
+
+      // Prefer same-origin status.json (0 API calls, never hits 403 rate limit!)
+      let snap = null;
+      if (!token) {
+        try {
+          const r = await fetch("./status.json?ts=" + Date.now());
+          if (r.ok) snap = await r.json();
+        } catch (_) {}
+      }
+
+      if (snap) {
+        window._snap = snap;
+        let activeCount = 0;
+        botsBody.innerHTML = snap.bots.map((b, i) => {
+          const r = b.runs?.[0];
+          let wf = "-", statusHtml = '<span class="badge wait">No runs</span>', updated = "-", link = "-";
+          if (r) {
+            wf = r.name;
+            if (r.status !== "completed") activeCount++;
+            const cls = r.status === "completed" ? (r.conclusion === "success" ? "ok" : "err") : "busy";
+            statusHtml = `<span class="badge ${cls}">${r.status}${r.conclusion ? " / " + r.conclusion : ""}</span>`;
+            updated = fmtTime(r.updated_at);
+            link = `<a href="${r.html_url}" target="_blank">View Run #${r.run_number}</a>`;
+          }
+          return `<tr class="clickable" onclick="selectBot('${b.key}', document.querySelectorAll('.tab')[${i + 1}])">
+            <td><strong>${b.name}</strong></td>
+            <td><a href="https://github.com/${b.repo}" target="_blank"><code>${b.repo.split("/")[1]}</code></a></td>
+            <td><code>${b.model}</code></td>
+            <td>${b.fallback}</td>
+            <td>${wf}</td>
+            <td>${statusHtml}</td>
+            <td>${updated}</td>
+            <td>${link}</td>
+          </tr>`;
+        }).join("");
+        document.getElementById("statWaiting").textContent = activeCount > 0 ? `${activeCount} running` : "0 running";
+
+        renderLock(snap.lock || {}, snap.lock_log || []);
+        const detailCard = document.getElementById("detailCard");
+        if (selectedBot === "all") detailCard.style.display = "none";
+        else renderSnapDetails();
+        renderOutputs(snap.outputs || []);
+        return;
+      }
+
+      window._snap = null;
       const rows = [];
       let activeCount = 0;
 
@@ -286,14 +338,6 @@
 
       await loadPublishedContent(token);
 
-      const statLock = document.getElementById("statLock");
-      const statOwner = document.getElementById("statOwner");
-      const statCooldown = document.getElementById("statCooldown");
-      const logBody = document.getElementById("lockLogBody");
-
-      const flowNow = document.getElementById("flowNow");
-      const flowLast = document.getElementById("flowLast");
-
       if (!token) {
         statLock.innerHTML = '<span class="badge wait">PAT Needed</span>';
         statOwner.textContent = "-";
@@ -306,49 +350,97 @@
       try {
         const res = await fetchJSON("https://api.github.com/repos/harshmahilang7/gflow-hub/contents/lock.json", token);
         const lock = JSON.parse(atob(res.content));
-        const now = Date.now();
-        const active = lock.owner && lock.expires_at && Date.parse(lock.expires_at) > now;
-        const cooling = lock.cooldown_until && Date.parse(lock.cooldown_until) > now;
-
-        if (active) {
-          statLock.innerHTML = '<span class="badge busy">Generating</span>';
-          statOwner.textContent = lock.owner;
-          statCooldown.textContent = "Expires " + fmtTime(lock.expires_at);
-          flowNow.innerHTML = `<span style="color:var(--blue);">Currently Using Google Flow: <strong>${lock.owner}</strong></span>`;
-          flowLast.innerHTML = `Acquired: ${fmtTime(lock.acquired_at)}<br/>Lease expires: ${fmtTime(lock.expires_at)}`;
-        } else if (cooling) {
-          statLock.innerHTML = '<span class="badge wait">Cooldown Wait</span>';
-          statOwner.textContent = lock.released_by || lock.cooldown_by || "-";
-          statCooldown.textContent = "Ready at " + fmtTime(lock.cooldown_until);
-          flowNow.innerHTML = `<span style="color:var(--amber);">Cooldown Period Active — No bot using Google Flow</span>`;
-          flowLast.innerHTML = `Last used by: <strong>${lock.released_by || lock.cooldown_by || "-"}</strong><br/>Next free: ${fmtTime(lock.cooldown_until)}`;
-        } else {
-          statLock.innerHTML = '<span class="badge ok">Free / Ready</span>';
-          statOwner.textContent = lock.released_by || "None";
-          statCooldown.textContent = "Immediate";
-          flowNow.innerHTML = `<span style="color:var(--green);">Google Flow is FREE &amp; Ready (No bot active)</span>`;
-          flowLast.innerHTML = `Last used by: <strong>${lock.released_by || "None"}</strong><br/>Released: ${fmtTime(lock.released_at)}`;
-        }
-
         const commits = await fetchJSON("https://api.github.com/repos/harshmahilang7/gflow-hub/commits?path=lock.json&per_page=100", token);
-        logBody.innerHTML = commits.map(c => {
-          const msg = c.commit.message;
-          const isAcq = msg.includes("acquire");
-          const isCd = msg.includes("rate-limit");
-          const cls = isAcq ? "busy" : (isCd ? "err" : "ok");
-          const botMatch = msg.match(/by ([a-z0-9_-]+)/i);
-          const bot = botMatch ? botMatch[1] : "system";
-          return `<tr>
-            <td>${fmtTime(c.commit.author.date)}</td>
-            <td><strong>${bot}</strong></td>
-            <td><span class="badge ${cls}">${isAcq ? "Acquired" : (isCd ? "Rate-Limit" : "Released")}</span></td>
-            <td><code>${msg}</code></td>
-          </tr>`;
-        }).join("");
+        const logs = commits.map(c => ({ date: c.commit.author.date, message: c.commit.message }));
+        renderLock(lock, logs);
       } catch (e) {
         statLock.innerHTML = '<span class="badge err">Error</span>';
         logBody.innerHTML = `<tr><td colspan="4">${e.message}</td></tr>`;
       }
+    }
+
+    function renderLock(lock, logs) {
+      const statLock = document.getElementById("statLock");
+      const statOwner = document.getElementById("statOwner");
+      const statCooldown = document.getElementById("statCooldown");
+      const logBody = document.getElementById("lockLogBody");
+      const flowNow = document.getElementById("flowNow");
+      const flowLast = document.getElementById("flowLast");
+
+      const now = Date.now();
+      const active = lock.owner && lock.expires_at && Date.parse(lock.expires_at) > now;
+      const cooling = lock.cooldown_until && Date.parse(lock.cooldown_until) > now;
+
+      if (active) {
+        statLock.innerHTML = '<span class="badge busy">Generating</span>';
+        statOwner.textContent = lock.owner;
+        statCooldown.textContent = "Expires " + fmtTime(lock.expires_at);
+        flowNow.innerHTML = `<span style="color:var(--blue);">Currently Using Google Flow: <strong>${lock.owner}</strong></span>`;
+        flowLast.innerHTML = `Acquired: ${fmtTime(lock.acquired_at)}<br/>Lease expires: ${fmtTime(lock.expires_at)}`;
+      } else if (cooling) {
+        statLock.innerHTML = '<span class="badge wait">Cooldown Wait</span>';
+        statOwner.textContent = lock.released_by || lock.cooldown_by || "-";
+        statCooldown.textContent = "Ready at " + fmtTime(lock.cooldown_until);
+        flowNow.innerHTML = `<span style="color:var(--amber);">Cooldown Period Active — No bot using Google Flow</span>`;
+        flowLast.innerHTML = `Last used by: <strong>${lock.released_by || lock.cooldown_by || "-"}</strong><br/>Next free: ${fmtTime(lock.cooldown_until)}`;
+      } else {
+        statLock.innerHTML = '<span class="badge ok">Free / Ready</span>';
+        statOwner.textContent = lock.released_by || "None";
+        statCooldown.textContent = "Immediate";
+        flowNow.innerHTML = `<span style="color:var(--green);">Google Flow is FREE &amp; Ready (No bot active)</span>`;
+        flowLast.innerHTML = `Last used by: <strong>${lock.released_by || "None"}</strong><br/>Released: ${fmtTime(lock.released_at)}`;
+      }
+
+      logBody.innerHTML = logs.length ? logs.map(c => {
+        const msg = c.message;
+        const isAcq = msg.includes("acquire");
+        const isCd = msg.includes("rate-limit");
+        const cls = isAcq ? "busy" : (isCd ? "err" : "ok");
+        const botMatch = msg.match(/by ([a-z0-9_-]+)/i);
+        const bot = botMatch ? botMatch[1] : "system";
+        return `<tr>
+          <td>${fmtTime(c.date)}</td>
+          <td><strong>${bot}</strong></td>
+          <td><span class="badge ${cls}">${isAcq ? "Acquired" : (isCd ? "Rate-Limit" : "Released")}</span></td>
+          <td><code>${msg}</code></td>
+        </tr>`;
+      }).join("") : '<tr><td colspan="4" style="color:var(--muted);">No lock activity recorded yet.</td></tr>';
+    }
+
+    function renderSnapDetails() {
+      const bot = window._snap?.bots?.find(x => x.key === selectedBot);
+      if (!bot) return;
+      document.getElementById("detailCard").style.display = "block";
+      document.getElementById("detailTitle").textContent = bot.name + " • Full Scrollable Run History";
+      document.getElementById("detailRepo").textContent = bot.repo;
+      const list = bot.runs || [];
+      document.getElementById("detailBody").innerHTML = list.length ? list.map(r => {
+        const cls = r.status === "completed" ? (r.conclusion === "success" ? "ok" : "err") : "busy";
+        return `<tr>
+          <td>#${r.run_number}</td>
+          <td>${r.name}</td>
+          <td><code>${r.event}</code></td>
+          <td><span class="badge ${cls}">${r.status}${r.conclusion ? " / " + r.conclusion : ""}</span></td>
+          <td>${fmtTime(r.created_at)}</td>
+          <td style="color: var(--muted);">${r.status}</td>
+          <td><a href="${r.html_url}" target="_blank">Open Logs</a></td>
+        </tr>`;
+      }).join("") : '<tr><td colspan="7">No runs found.</td></tr>';
+      document.getElementById("detailCount").textContent = `Showing ${list.length} of ${bot.total_count ?? list.length} total runs`;
+      document.getElementById("loadMoreBtn").style.display = "none";
+    }
+
+    function renderOutputs(items) {
+      const pubBody = document.getElementById("pubBody");
+      const sorted = [...items].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+      pubBody.innerHTML = sorted.length
+        ? sorted.map(x => `<tr>
+            <td><strong>${x.bot}</strong></td>
+            <td>${x.title}</td>
+            <td>${fmtTime(x.date)}</td>
+            <td><a href="${x.url}" target="_blank">Open Link</a></td>
+          </tr>`).join("")
+        : '<tr><td colspan="4" style="color: var(--muted);">No published links fetched yet.</td></tr>';
     }
 
     async function loadBotDetails(append) {
@@ -451,7 +543,7 @@
     }
 
     refreshAll();
-    setInterval(refreshAll, 30000);
+    setInterval(refreshAll, 120000);
   </script>
 </body>
 </html>

@@ -1,0 +1,34 @@
+name: Refresh Dashboard Snapshot
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-status:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build docs/status.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
+          GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
+        run: |
+          python automation/scripts/build_dashboard_status.py
+      - name: Commit status.json if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/status.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: refresh dashboard status.json"
+            git push
+          fi
