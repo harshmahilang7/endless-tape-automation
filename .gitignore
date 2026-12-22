@@ -1,5 +1,7 @@
 .venv/
 .venv311/
+.env
+automation/.env
 **/__pycache__/
 *.pyc
 automation/work/
@@ -9,6 +11,7 @@ automation/demo_real/
 automation/demo_mahakavya/
 automation/demo_horror/
 automation/demo_viraj/
+horror_reels/
 automation/colab_horror.sh
 automation/HORROR_COLAB_GUIDE.md
 automation/third_party/sachin-tech-horror-reels/
