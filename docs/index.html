@@ -229,24 +229,26 @@
       } else {
         const bot = BOTS.find(x => x.key === selectedBot);
         detailCard.style.display = "block";
-        document.getElementById("detailTitle").textContent = bot.name + " • Last 8 Runs & Live Steps";
+        document.getElementById("detailTitle").textContent = bot.name + " • Full Run History & Live Steps";
         document.getElementById("detailRepo").textContent = bot.repo;
+        detailBody.innerHTML = '<tr><td colspan="7" style="color: var(--muted);">Loading full run history...</td></tr>';
         try {
-          const runs = await fetchJSON(`https://api.github.com/repos/${bot.repo}/actions/runs?per_page=8`, token);
+          const runs = await fetchJSON(`https://api.github.com/repos/${bot.repo}/actions/runs?per_page=100`, token);
           const list = runs.workflow_runs || [];
-          const dRows = [];
-          for (const r of list) {
+          const dRows = await Promise.all(list.map(async (r, idx) => {
             const cls = r.status === "completed" ? (r.conclusion === "success" ? "ok" : "err") : "busy";
             let stepsInfo = r.status;
-            try {
-              const jobs = await fetchJSON(`https://api.github.com/repos/${bot.repo}/actions/runs/${r.id}/jobs`, token);
-              const j = jobs.jobs?.[0];
-              if (j?.steps?.length) {
-                const activeStep = j.steps.find(s => s.status === "in_progress") || j.steps[j.steps.length - 1];
-                stepsInfo = `${j.steps.filter(s => s.conclusion === "success").length}/${j.steps.length} steps • ${activeStep.name}`;
-              }
-            } catch (_) {}
-            dRows.push(`<tr>
+            if (idx < 20) {
+              try {
+                const jobs = await fetchJSON(`https://api.github.com/repos/${bot.repo}/actions/runs/${r.id}/jobs`, token);
+                const j = jobs.jobs?.[0];
+                if (j?.steps?.length) {
+                  const activeStep = j.steps.find(s => s.status === "in_progress") || j.steps[j.steps.length - 1];
+                  stepsInfo = `${j.steps.filter(s => s.conclusion === "success").length}/${j.steps.length} steps • ${activeStep.name}`;
+                }
+              } catch (_) {}
+            }
+            return `<tr>
               <td>#${r.run_number}</td>
               <td>${r.name}</td>
               <td><code>${r.event}</code></td>
@@ -254,8 +256,8 @@
               <td>${fmtTime(r.created_at)}</td>
               <td style="color: var(--muted);">${stepsInfo}</td>
               <td><a href="${r.html_url}" target="_blank">Open Logs</a></td>
-            </tr>`);
-          }
+            </tr>`;
+          }));
           detailBody.innerHTML = dRows.length ? dRows.join("") : '<tr><td colspan="7">No runs found.</td></tr>';
         } catch (e) {
           detailBody.innerHTML = `<tr><td colspan="7">${e.message}</td></tr>`;
@@ -295,7 +297,7 @@
           statCooldown.textContent = "Immediate";
         }
 
-        const commits = await fetchJSON("https://api.github.com/repos/harshmahilang7/gflow-hub/commits?path=lock.json&per_page=12", token);
+        const commits = await fetchJSON("https://api.github.com/repos/harshmahilang7/gflow-hub/commits?path=lock.json&per_page=100", token);
         logBody.innerHTML = commits.map(c => {
           const msg = c.commit.message;
           const isAcq = msg.includes("acquire");
