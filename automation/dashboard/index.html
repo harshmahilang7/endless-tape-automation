@@ -35,6 +35,14 @@
     .stat .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: .04em; }
     .stat .val { font-size: 1.15rem; font-weight: 700; margin-top: 6px; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 20px; overflow-x: auto; }
+    .scroll-box { max-height: 420px; overflow-y: auto; border-top: 1px solid var(--border); }
+    .scroll-box thead th { position: sticky; top: 0; background: var(--card); z-index: 2; }
+    .flow-banner {
+      background: linear-gradient(135deg, #162133, #131a26);
+      border: 1px solid var(--border); border-left: 4px solid var(--accent);
+      border-radius: 12px; padding: 16px 20px; margin-bottom: 18px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;
+    }
     .card h2 { margin: 0 0 12px; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: center; }
     .badge { font-size: 0.75rem; padding: 3px 9px; border-radius: 999px; font-weight: 600; display: inline-block; }
     .ok { background: rgba(52,211,153,.15); color: var(--green); }
@@ -70,6 +78,16 @@
       </div>
     </header>
 
+    <div class="flow-banner">
+      <div>
+        <div class="sub" style="margin:0 0 4px;">LIVE GOOGLE FLOW ENGINE</div>
+        <div id="flowNow" style="font-size:1.15rem;font-weight:700;">Checking Google Flow status...</div>
+      </div>
+      <div id="flowLast" class="meta" style="text-align:right;">
+        Last used by: -<br/>When: -
+      </div>
+    </div>
+
     <div class="summary">
       <div class="stat">
         <div class="label">Google Flow Lock</div>
@@ -98,20 +116,26 @@
 
     <div class="card" id="detailCard" style="display:none;">
       <h2><span id="detailTitle">Bot Drill-Down</span> <span class="badge busy" id="detailRepo"></span></h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Run #</th>
-            <th>Workflow</th>
-            <th>Trigger</th>
-            <th>Status</th>
-            <th>Started (Local)</th>
-            <th>Current / Last Steps</th>
-            <th>Link</th>
-          </tr>
-        </thead>
-        <tbody id="detailBody"></tbody>
-      </table>
+      <div class="scroll-box">
+        <table>
+          <thead>
+            <tr>
+              <th>Run #</th>
+              <th>Workflow</th>
+              <th>Trigger</th>
+              <th>Status</th>
+              <th>Started (Local)</th>
+              <th>Current / Last Steps</th>
+              <th>Link</th>
+            </tr>
+          </thead>
+          <tbody id="detailBody"></tbody>
+        </table>
+      </div>
+      <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center;">
+        <span id="detailCount" class="meta"></span>
+        <button id="loadMoreBtn" style="display:none;" onclick="loadMoreRuns()">Load Older Runs</button>
+      </div>
     </div>
 
     <div class="card">
@@ -136,20 +160,41 @@
     </div>
 
     <div class="card">
-      <h2>2. Google Flow Queue &amp; Lock Activity Log <span class="badge busy">Sequential Mutex</span></h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Time (Local)</th>
-            <th>Bot</th>
-            <th>Action</th>
-            <th>Details</th>
-          </tr>
-        </thead>
-        <tbody id="lockLogBody">
-          <tr><td colspan="4" style="color: var(--muted);">Enter your GitHub PAT above once to view private <code>gflow-hub</code> lock history.</td></tr>
-        </tbody>
-      </table>
+      <h2>2. Published Content Links (Articles &amp; Videos) <span class="badge ok">Live Feeds</span></h2>
+      <div class="scroll-box">
+        <table>
+          <thead>
+            <tr>
+              <th>Bot</th>
+              <th>Published Title</th>
+              <th>Date (Local)</th>
+              <th>Direct Link</th>
+            </tr>
+          </thead>
+          <tbody id="pubBody">
+            <tr><td colspan="4" style="color: var(--muted);">Loading published articles &amp; videos...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3. Google Flow Queue &amp; Lock Activity Log <span class="badge busy">Sequential Mutex</span></h2>
+      <div class="scroll-box">
+        <table>
+          <thead>
+            <tr>
+              <th>Time (Local)</th>
+              <th>Bot</th>
+              <th>Action</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody id="lockLogBody">
+            <tr><td colspan="4" style="color: var(--muted);">Enter your GitHub PAT above once to view private <code>gflow-hub</code> lock history.</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 
@@ -160,12 +205,19 @@
       { key: "filmstock", name: "Filmstock", repo: "harshmahilang7/film-stock-autopilot", model: "nano2 (0 cr) / veo-lite", fallback: "Sequential Wait Queue" }
     ];
     let selectedBot = "all";
+    let detailPage = 1;
 
     function selectBot(key, btn) {
       selectedBot = key;
+      detailPage = 1;
       document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
       if (btn) btn.classList.add("active");
       refreshAll();
+    }
+
+    function loadMoreRuns() {
+      detailPage += 1;
+      loadBotDetails(true);
     }
 
     const saved = localStorage.getItem("et_gh_pat") || "";
@@ -223,56 +275,28 @@
       botsBody.innerHTML = rows.join("");
 
       const detailCard = document.getElementById("detailCard");
-      const detailBody = document.getElementById("detailBody");
       if (selectedBot === "all") {
         detailCard.style.display = "none";
       } else {
-        const bot = BOTS.find(x => x.key === selectedBot);
-        detailCard.style.display = "block";
-        document.getElementById("detailTitle").textContent = bot.name + " • Full Run History & Live Steps";
-        document.getElementById("detailRepo").textContent = bot.repo;
-        detailBody.innerHTML = '<tr><td colspan="7" style="color: var(--muted);">Loading full run history...</td></tr>';
-        try {
-          const runs = await fetchJSON(`https://api.github.com/repos/${bot.repo}/actions/runs?per_page=100`, token);
-          const list = runs.workflow_runs || [];
-          const dRows = await Promise.all(list.map(async (r, idx) => {
-            const cls = r.status === "completed" ? (r.conclusion === "success" ? "ok" : "err") : "busy";
-            let stepsInfo = r.status;
-            if (idx < 20) {
-              try {
-                const jobs = await fetchJSON(`https://api.github.com/repos/${bot.repo}/actions/runs/${r.id}/jobs`, token);
-                const j = jobs.jobs?.[0];
-                if (j?.steps?.length) {
-                  const activeStep = j.steps.find(s => s.status === "in_progress") || j.steps[j.steps.length - 1];
-                  stepsInfo = `${j.steps.filter(s => s.conclusion === "success").length}/${j.steps.length} steps • ${activeStep.name}`;
-                }
-              } catch (_) {}
-            }
-            return `<tr>
-              <td>#${r.run_number}</td>
-              <td>${r.name}</td>
-              <td><code>${r.event}</code></td>
-              <td><span class="badge ${cls}">${r.status}${r.conclusion ? " / " + r.conclusion : ""}</span></td>
-              <td>${fmtTime(r.created_at)}</td>
-              <td style="color: var(--muted);">${stepsInfo}</td>
-              <td><a href="${r.html_url}" target="_blank">Open Logs</a></td>
-            </tr>`;
-          }));
-          detailBody.innerHTML = dRows.length ? dRows.join("") : '<tr><td colspan="7">No runs found.</td></tr>';
-        } catch (e) {
-          detailBody.innerHTML = `<tr><td colspan="7">${e.message}</td></tr>`;
-        }
+        await loadBotDetails(false);
       }
+
+      await loadPublishedContent(token);
 
       const statLock = document.getElementById("statLock");
       const statOwner = document.getElementById("statOwner");
       const statCooldown = document.getElementById("statCooldown");
       const logBody = document.getElementById("lockLogBody");
 
+      const flowNow = document.getElementById("flowNow");
+      const flowLast = document.getElementById("flowLast");
+
       if (!token) {
         statLock.innerHTML = '<span class="badge wait">PAT Needed</span>';
         statOwner.textContent = "-";
         statCooldown.textContent = "Paste PAT above";
+        flowNow.textContent = "Paste GitHub PAT above to view live Google Flow owner";
+        flowLast.innerHTML = "Last used by: -<br/>When: -";
         return;
       }
 
@@ -287,14 +311,20 @@
           statLock.innerHTML = '<span class="badge busy">Generating</span>';
           statOwner.textContent = lock.owner;
           statCooldown.textContent = "Expires " + fmtTime(lock.expires_at);
+          flowNow.innerHTML = `<span style="color:var(--blue);">Currently Using Google Flow: <strong>${lock.owner}</strong></span>`;
+          flowLast.innerHTML = `Acquired: ${fmtTime(lock.acquired_at)}<br/>Lease expires: ${fmtTime(lock.expires_at)}`;
         } else if (cooling) {
           statLock.innerHTML = '<span class="badge wait">Cooldown Wait</span>';
           statOwner.textContent = lock.released_by || lock.cooldown_by || "-";
           statCooldown.textContent = "Ready at " + fmtTime(lock.cooldown_until);
+          flowNow.innerHTML = `<span style="color:var(--amber);">Cooldown Period Active — No bot using Google Flow</span>`;
+          flowLast.innerHTML = `Last used by: <strong>${lock.released_by || lock.cooldown_by || "-"}</strong><br/>Next free: ${fmtTime(lock.cooldown_until)}`;
         } else {
           statLock.innerHTML = '<span class="badge ok">Free / Ready</span>';
           statOwner.textContent = lock.released_by || "None";
           statCooldown.textContent = "Immediate";
+          flowNow.innerHTML = `<span style="color:var(--green);">Google Flow is FREE &amp; Ready (No bot active)</span>`;
+          flowLast.innerHTML = `Last used by: <strong>${lock.released_by || "None"}</strong><br/>Released: ${fmtTime(lock.released_at)}`;
         }
 
         const commits = await fetchJSON("https://api.github.com/repos/harshmahilang7/gflow-hub/commits?path=lock.json&per_page=100", token);
@@ -316,6 +346,96 @@
         statLock.innerHTML = '<span class="badge err">Error</span>';
         logBody.innerHTML = `<tr><td colspan="4">${e.message}</td></tr>`;
       }
+    }
+
+    async function loadBotDetails(append) {
+      const token = document.getElementById("token").value.trim();
+      const detailCard = document.getElementById("detailCard");
+      const detailBody = document.getElementById("detailBody");
+      const loadBtn = document.getElementById("loadMoreBtn");
+      const countEl = document.getElementById("detailCount");
+      const bot = BOTS.find(x => x.key === selectedBot);
+      if (!bot) return;
+
+      detailCard.style.display = "block";
+      document.getElementById("detailTitle").textContent = bot.name + " • Full Scrollable Run History";
+      document.getElementById("detailRepo").textContent = bot.repo;
+      if (!append) detailBody.innerHTML = '<tr><td colspan="7" style="color: var(--muted);">Loading run history...</td></tr>';
+
+      try {
+        const runs = await fetchJSON(`https://api.github.com/repos/${bot.repo}/actions/runs?per_page=100&page=${detailPage}`, token);
+        const list = runs.workflow_runs || [];
+        const dRows = await Promise.all(list.map(async (r, idx) => {
+          const cls = r.status === "completed" ? (r.conclusion === "success" ? "ok" : "err") : "busy";
+          let stepsInfo = r.status;
+          if (!append && idx < 15) {
+            try {
+              const jobs = await fetchJSON(`https://api.github.com/repos/${bot.repo}/actions/runs/${r.id}/jobs`, token);
+              const j = jobs.jobs?.[0];
+              if (j?.steps?.length) {
+                const activeStep = j.steps.find(s => s.status === "in_progress") || j.steps[j.steps.length - 1];
+                stepsInfo = `${j.steps.filter(s => s.conclusion === "success").length}/${j.steps.length} steps • ${activeStep.name}`;
+              }
+            } catch (_) {}
+          }
+          return `<tr>
+            <td>#${r.run_number}</td>
+            <td>${r.name}</td>
+            <td><code>${r.event}</code></td>
+            <td><span class="badge ${cls}">${r.status}${r.conclusion ? " / " + r.conclusion : ""}</span></td>
+            <td>${fmtTime(r.created_at)}</td>
+            <td style="color: var(--muted);">${stepsInfo}</td>
+            <td><a href="${r.html_url}" target="_blank">Open Logs</a></td>
+          </tr>`;
+        }));
+
+        if (append) detailBody.insertAdjacentHTML("beforeend", dRows.join(""));
+        else detailBody.innerHTML = dRows.length ? dRows.join("") : '<tr><td colspan="7">No runs found.</td></tr>';
+
+        const shown = detailBody.querySelectorAll("tr").length;
+        countEl.textContent = `Showing ${shown} of ${runs.total_count ?? shown} total runs`;
+        loadBtn.style.display = (shown < (runs.total_count || 0)) ? "inline-block" : "none";
+      } catch (e) {
+        if (!append) detailBody.innerHTML = `<tr><td colspan="7">${e.message}</td></tr>`;
+      }
+    }
+
+    async function loadPublishedContent(token) {
+      const pubBody = document.getElementById("pubBody");
+      const items = [];
+      try {
+        const posts = await fetch("https://systemupdate.in/wp-json/wp/v2/posts?per_page=10").then(r => r.json());
+        if (Array.isArray(posts)) {
+          for (const p of posts) {
+            items.push({
+              bot: "System Update Bot",
+              title: p.title?.rendered || "Article",
+              date: p.date,
+              url: p.link
+            });
+          }
+        }
+      } catch (_) {}
+
+      if (token) {
+        try {
+          const out = await fetchJSON("https://api.github.com/repos/harshmahilang7/gflow-hub/contents/outputs.json", token);
+          const list = JSON.parse(atob(out.content));
+          if (Array.isArray(list)) {
+            for (const x of list) items.push(x);
+          }
+        } catch (_) {}
+      }
+
+      items.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+      pubBody.innerHTML = items.length
+        ? items.map(x => `<tr>
+            <td><strong>${x.bot}</strong></td>
+            <td>${x.title}</td>
+            <td>${fmtTime(x.date)}</td>
+            <td><a href="${x.url}" target="_blank">Open Link</a></td>
+          </tr>`).join("")
+        : '<tr><td colspan="4" style="color: var(--muted);">No published links fetched yet.</td></tr>';
     }
 
     refreshAll();
