@@ -46,6 +46,14 @@
     th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: .03em; }
     a { color: #93c5fd; text-decoration: none; }
     a:hover { text-decoration: underline; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .tab {
+      background: var(--card); color: var(--muted); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 999px; cursor: pointer; font-size: 0.85rem; font-weight: 600;
+    }
+    .tab.active { background: var(--accent); color: #111; border-color: var(--accent); }
+    .clickable { cursor: pointer; }
+    .clickable:hover { background: rgba(255,255,255,.03); }
     code { background: #0d131d; padding: 2px 6px; border-radius: 5px; font-size: 0.82rem; color: #93c5fd; }
   </style>
 </head>
@@ -79,6 +87,31 @@
         <div class="label">Private Minutes Used</div>
         <div class="val" style="color: var(--green);">0 / 2,000 min</div>
       </div>
+    </div>
+
+    <div class="tabs" id="botTabs">
+      <button class="tab active" onclick="selectBot('all', this)">All Bots Overview</button>
+      <button class="tab" onclick="selectBot('endless', this)">Endless Tape</button>
+      <button class="tab" onclick="selectBot('sysupdate', this)">System Update Bot</button>
+      <button class="tab" onclick="selectBot('filmstock', this)">Filmstock</button>
+    </div>
+
+    <div class="card" id="detailCard" style="display:none;">
+      <h2><span id="detailTitle">Bot Drill-Down</span> <span class="badge busy" id="detailRepo"></span></h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Run #</th>
+            <th>Workflow</th>
+            <th>Trigger</th>
+            <th>Status</th>
+            <th>Started (Local)</th>
+            <th>Current / Last Steps</th>
+            <th>Link</th>
+          </tr>
+        </thead>
+        <tbody id="detailBody"></tbody>
+      </table>
     </div>
 
     <div class="card">
@@ -122,10 +155,18 @@
 
   <script>
     const BOTS = [
-      { name: "Endless Tape", repo: "harshmahilang7/endless-tape-automation", model: "nano2 (0 cr) + 2.5D FFmpeg", fallback: "Pre-staged 2.5D assets" },
-      { name: "System Update Bot", repo: "harshmahilang7/systemupdate-bot", model: "nano2 (0 cr) / Flux", fallback: "Cloudflare Flux" },
-      { name: "Filmstock", repo: "harshmahilang7/film-stock-autopilot", model: "nano2 (0 cr) / veo-lite", fallback: "Sequential Wait Queue" }
+      { key: "endless", name: "Endless Tape", repo: "harshmahilang7/endless-tape-automation", model: "nano2 (0 cr) + 2.5D FFmpeg", fallback: "Pre-staged 2.5D assets" },
+      { key: "sysupdate", name: "System Update Bot", repo: "harshmahilang7/systemupdate-bot", model: "nano2 (0 cr) / Flux", fallback: "Cloudflare Flux" },
+      { key: "filmstock", name: "Filmstock", repo: "harshmahilang7/film-stock-autopilot", model: "nano2 (0 cr) / veo-lite", fallback: "Sequential Wait Queue" }
     ];
+    let selectedBot = "all";
+
+    function selectBot(key, btn) {
+      selectedBot = key;
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      refreshAll();
+    }
 
     const saved = localStorage.getItem("et_gh_pat") || "";
     if (saved) document.getElementById("token").value = saved;
@@ -168,7 +209,7 @@
         } catch (e) {
           statusHtml = `<span class="badge err">${e.message}</span>`;
         }
-        rows.push(`<tr>
+        rows.push(`<tr class="clickable" onclick="selectBot('${b.key}', document.querySelectorAll('.tab')[${BOTS.indexOf(b) + 1}])">
           <td><strong>${b.name}</strong></td>
           <td><a href="https://github.com/${b.repo}" target="_blank"><code>${b.repo.split("/")[1]}</code></a></td>
           <td><code>${b.model}</code></td>
@@ -180,6 +221,46 @@
         </tr>`);
       }
       botsBody.innerHTML = rows.join("");
+
+      const detailCard = document.getElementById("detailCard");
+      const detailBody = document.getElementById("detailBody");
+      if (selectedBot === "all") {
+        detailCard.style.display = "none";
+      } else {
+        const bot = BOTS.find(x => x.key === selectedBot);
+        detailCard.style.display = "block";
+        document.getElementById("detailTitle").textContent = bot.name + " • Last 8 Runs & Live Steps";
+        document.getElementById("detailRepo").textContent = bot.repo;
+        try {
+          const runs = await fetchJSON(`https://api.github.com/repos/${bot.repo}/actions/runs?per_page=8`, token);
+          const list = runs.workflow_runs || [];
+          const dRows = [];
+          for (const r of list) {
+            const cls = r.status === "completed" ? (r.conclusion === "success" ? "ok" : "err") : "busy";
+            let stepsInfo = r.status;
+            try {
+              const jobs = await fetchJSON(`https://api.github.com/repos/${bot.repo}/actions/runs/${r.id}/jobs`, token);
+              const j = jobs.jobs?.[0];
+              if (j?.steps?.length) {
+                const activeStep = j.steps.find(s => s.status === "in_progress") || j.steps[j.steps.length - 1];
+                stepsInfo = `${j.steps.filter(s => s.conclusion === "success").length}/${j.steps.length} steps • ${activeStep.name}`;
+              }
+            } catch (_) {}
+            dRows.push(`<tr>
+              <td>#${r.run_number}</td>
+              <td>${r.name}</td>
+              <td><code>${r.event}</code></td>
+              <td><span class="badge ${cls}">${r.status}${r.conclusion ? " / " + r.conclusion : ""}</span></td>
+              <td>${fmtTime(r.created_at)}</td>
+              <td style="color: var(--muted);">${stepsInfo}</td>
+              <td><a href="${r.html_url}" target="_blank">Open Logs</a></td>
+            </tr>`);
+          }
+          detailBody.innerHTML = dRows.length ? dRows.join("") : '<tr><td colspan="7">No runs found.</td></tr>';
+        } catch (e) {
+          detailBody.innerHTML = `<tr><td colspan="7">${e.message}</td></tr>`;
+        }
+      }
 
       const statLock = document.getElementById("statLock");
       const statOwner = document.getElementById("statOwner");
