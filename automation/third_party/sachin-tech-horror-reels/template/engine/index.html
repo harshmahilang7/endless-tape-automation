@@ -1,0 +1,86 @@
+<!doctype html><meta charset=utf8><style>@font-face{font-family:Anton;src:url(fonts/Anton-Regular.ttf)}body{margin:0;background:#000}canvas{height:100vh!important;width:auto!important}</style><canvas id=out width=1080 height=1920></canvas>
+<script type=module>
+// Loads <project>/shots.js (or ?m=cast.js), <project>/script.json and data/timeline.json, and draws any shot at any time.
+import * as K from './horror.js';
+const T = K.T, W = 1080, H = 1920, FPS = 30, get = async (u) => { const r = await fetch(u); return r.ok ? r.json() : null; };
+try {
+const m = new URLSearchParams(location.search).get('m') || 'shots.js';
+const { shots } = await import('../' + m); const script = (await get('../script.json')) || { lines: [] }, TL = shots.some((s) => s.line != null) ? await get('../data/timeline.json') : null;
+await document.fonts.load('60px Anton');
+const R = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(W, H, false); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.toneMapping = T.ACESFilmicToneMapping;
+const out = R.domElement; document.getElementById('out').replaceWith(out);
+/* overlay (captions, cards) is a 2D canvas uploaded only when it changes; bloom, vignette and grain run in one shader pass */
+const ov = document.createElement('canvas'); ov.width = W; ov.height = H; const x = ov.getContext('2d'), otx = new T.CanvasTexture(ov); otx.generateMipmaps = false; otx.minFilter = T.LinearFilter;
+const grab = new T.FramebufferTexture(W, H); grab.generateMipmaps = true; grab.minFilter = T.LinearMipmapLinearFilter; grab.magFilter = T.LinearFilter;
+const pm = new T.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { a: { value: grab }, o: { value: otx }, n: { value: 0 }, dr: { value: 1 }, ca: { value: 0 }, cut: { value: 1 }, wash: { value: new T.Vector4(0, 0, 0, 0) } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `varying vec2 v;uniform sampler2D a,o;uniform float n;uniform vec4 wash;uniform float dr,ca,cut;
+float h(vec2 p){p=fract(p*vec2(.1031,.1030)+n*.137);p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+void main(){vec2 o2=(v-.5)*ca;vec3 c=vec3(texture2D(a,v+o2).r,texture2D(a,v).g,texture2D(a,v-o2).b),b=vec3(0.);for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)b+=textureLod(a,v+vec2(float(i),float(j)*.5625)*.02,4.5).rgb;c+=.22*b/9.;
+vec2 q=vec2(v.x*1080.,(1.-v.y)*1920.);float lu=dot(c,vec3(.3,.59,.11));vec3 g2=mix(vec3(lu),c,1.-.24*dr);g2=mix(g2,g2*g2*(3.-2.*g2),.55*dr);g2+=vec3(-.012,.004,.02)*dr*(1.-smoothstep(0.,.45,lu));c=max(g2,0.)*cut;float d=clamp((distance(q,vec2(540.,945.))-430.+50.*dr)/(750.-60.*dr),0.,1.);c=mix(c,vec3(.008,.008,.031),.9*d);c+=(h(floor(q/1.5))-.5)*.035;c=mix(c,wash.rgb,wash.a);vec4 t=texture2D(o,v);c=mix(c,t.rgb,t.a);gl_FragColor=vec4(c,1.);}` });
+otx.premultiplyAlpha = false; otx.colorSpace = T.NoColorSpace; const qs = new T.Scene(), qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); { const q = new T.Mesh(new T.PlaneGeometry(2, 2), pm); q.frustumCulled = false; qs.add(q); }
+const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); }, nz = (t, s) => Math.sin(t * 1.3 + s) * 0.5 + Math.sin(t * 2.17 + s * 2.3) * 0.3 + Math.sin(t * 0.61 + s * 4.1) * 0.5;
+
+/* shot times: shot.line = index of the script line it starts on (or [line, fraction]); 'end' = after the last line */
+if (TL) { shots.forEach((s) => { const q = s.line; if (q === 'end') s.t0 = TL.endAt; else { const [l, f] = Array.isArray(q) ? q : [q, 0], L = TL.lines[l]; if (!L) throw new Error(`shot ${s.name}: line ${l} does not exist`); s.t0 = f ? L.s + (L.e - L.s) * f : Math.max(0, L.s - 0.12); } }); shots[0].t0 = 0; shots.forEach((s, i) => { s.t1 = i + 1 < shots.length ? shots[i + 1].t0 : TL.duration; if (s.t1 <= s.t0) throw new Error(`shot ${i + 1} ${s.name}: ends before it starts`); }); }
+else shots.forEach((s, i) => { s.t0 = i * 3; s.t1 = i * 3 + 3; });
+
+function caption(text, col, y0, pop = 1, size = 66) {
+  x.save(); x.font = `${size}px Anton`; x.lineJoin = 'round'; const L = text.split('\n'), lh = size * 1.33; x.translate(540, y0); x.scale(pop, pop);
+  L.forEach((l, i) => { const ws = l.split(' ').filter(Boolean).map((w) => (w[0] === '*' ? [w.slice(1), '#ffd34d'] : [w, col || '#fff'])), sp = size * 0.26; let tot = ws.reduce((a, w) => a + x.measureText(w[0]).width + sp, -sp); const k = Math.min(1, 960 / tot); x.save(); x.translate(0, i * lh); x.scale(k, k); let px = -tot / 2; for (const [w, c] of ws) { x.lineWidth = size * 0.2; x.strokeStyle = 'rgba(0,0,0,.92)'; x.strokeText(w, px, 0); x.fillStyle = c; x.fillText(w, px, 0); px += x.measureText(w).width + sp; } x.restore(); }); x.restore();
+}
+let okey = '';
+function post(s, t, still) {
+  const d = t - s.t0, w = pm.uniforms.wash.value; w.set(0, 0, 0, 0); if (s.flash && d < 0.12) { const c = new T.Color(); c.set(s.flash === true ? '#cfe0ff' : s.flash).convertLinearToSRGB(); w.set(c.r, c.g, c.b, 0.55 * (1 - d / 0.12)); } if (s.fadeIn && d < s.fadeIn) w.set(0, 0, 0, 1 - d / s.fadeIn);
+  pm.uniforms.n.value = Math.round(t * FPS) % 997; pm.uniforms.dr.value = s.dread ?? 0.85; let ca = 0; for (const [st, amp, len = 0.5] of s.shake || []) if (d >= st && d < st + len) ca = Math.max(ca, amp * 0.22 * (1 - (d - st) / len)); pm.uniforms.ca.value = ca;
+  let cut = 1; for (const [st, len] of s.dip || []) { const k = d - st; if (k > -0.35 && k < len) cut = k < 0 ? (hash(Math.floor(t * 15)) < 0.45 ? 0.35 : 1) : k > len - 0.12 ? 0.5 : 0.04; } pm.uniforms.cut.value = still ? 1 : cut; const L = [];
+  if (!TL) { if (s.cap) L.push([s.cap, s.capC, s.capY || 1400, 1, 66]); } else { let c = t < TL.endAt && TL.caps.find((q) => t >= q.s && t < q.e); if (!c && still) c = TL.caps.find((q) => q.e > s.t0 && q.s < s.t1);
+    if (c) L.push([c.text, (script.colors || {})[c.who], s.capY || 1400, still ? 1 : Math.min(1, 0.9 + (t - c.s) * 1.2), 66]); if (t >= TL.endAt + (script.endDelay || 0) && script.endCard) L.push([script.endCard, '#fff', s.endY || 1640, still ? 1 : Math.min(1, 0.8 + (t - TL.endAt - (script.endDelay || 0)) * 1.5), 96]); }
+  const key = JSON.stringify([L, s.tag]); if (key !== okey) { okey = key; x.clearRect(0, 0, W, H); if (s.tag) { x.font = '34px Anton'; x.textAlign = 'center'; x.lineWidth = 8; x.strokeStyle = '#000'; x.strokeText(s.tag, 540, 300); x.fillStyle = '#ffe2b8'; x.fillText(s.tag, 540, 300); x.textAlign = 'left'; } for (const a of L) caption(...a); otx.needsUpdate = true; }
+  R.copyFramebufferToTexture(grab); R.autoClear = false; R.render(qs, qc); R.autoClear = true;
+}
+let cur = null;
+function prep(i) {
+  if (cur && cur.i === i) return cur; if (cur) cur.S.traverse((o) => { o.geometry?.dispose(); for (const mt of o.material ? [].concat(o.material) : []) { mt.map?.dispose(); mt.bumpMap?.dispose(); mt.emissiveMap?.dispose(); mt.dispose(); } });
+  const s = shots[i], S = new T.Scene(); S.background = new T.Color(s.bg || '#05070d'); S.fog = new T.Fog(s.bg || '#05070d', s.fog?.[0] ?? 14, s.fog?.[1] ?? 40); const C = new T.PerspectiveCamera(s.fov || 34, 9 / 16, 0.1, 200);
+  s.build(S, C); const P = [], F = [], L = [], M = [], Q = []; S.traverse((o) => { const u = o.userData; if (u.person) { u.y0 = o.position.y; P.push(o); } if (u.flame) F.push(o); if (o.isPointLight) { o.castShadow = false; if (u.flick) L.push(o); } if (u.mist) M.push(o); if (u.rain) Q.push(o); });
+  const by = Object.fromEntries(P.filter((p) => p.userData.name).map((p) => [p.userData.name, p])); return (cur = { i, s, S, C, P, F, L, M, Q, by });
+}
+const env = (t) => { if (!TL?.env) return 0; const k = t * FPS; return TL.env[Math.max(0, Math.min(TL.env.length - 1, Math.floor(k)))] || 0; };
+/* lip sync: every spoken word is split into its sounds; keys = [time, jaw open, rounded(+) / wide(-)] */
+const VOW = { 'ा': [0.8, -0.05], 'आ': [0.8, -0.05], 'अ': [0.45, 0], 'ि': [0.26, -0.4], 'इ': [0.26, -0.4], 'ी': [0.26, -0.5], 'ई': [0.26, -0.5], 'े': [0.42, -0.35], 'ए': [0.42, -0.35], 'ै': [0.55, -0.3], 'ऐ': [0.55, -0.3], 'ो': [0.45, 0.7], 'ओ': [0.45, 0.7], 'ौ': [0.55, 0.55], 'औ': [0.55, 0.55], 'ु': [0.2, 0.9], 'उ': [0.2, 0.9], 'ू': [0.2, 1], 'ऊ': [0.2, 1], 'ृ': [0.25, 0.1], 'ॉ': [0.6, 0.45], 'ऑ': [0.6, 0.45] };
+const MK = []; if (TL?.words) TL.words.forEach(([a, b, li, w], n) => {
+  const ch = [...w].filter((c) => c >= '\u0900' && c <= '\u097f' && !'ंँः़।'.includes(c)), U = [];
+  ch.forEach((c, k) => { if (VOW[c]) U.push([...VOW[c], 'ाीूेैोौआईऊएऐओऔ'.includes(c) ? 1.6 : 1]); else if (c >= 'क' && c <= 'ह') { U.push('पफबभम'.includes(c) ? [0, 0.05, 0.7] : c === 'व' ? [0.1, 0.35, 0.6] : [0.14, 0, 0.45]); const nx = ch[k + 1]; if (nx && nx !== '्' && !VOW[nx]) U.push([0.42, 0, 0.9]); } });
+  if (!U.length) U.push([0.4, 0, 1]); const tot = U.reduce((q, z) => q + z[2], 0); let ac = 0; const pv = TL.words[n - 1], nx = TL.words[n + 1]; if (!pv || a - pv[1] > 0.12) MK.push([a - 0.07, 0, 0]);
+  for (const z of U) { MK.push([a + ((b - a) * (ac + z[2] / 2)) / tot, z[0], z[1]]); ac += z[2]; } if (!nx || nx[0] - b > 0.12) MK.push([b + 0.07, 0, 0]);
+});
+const vis1 = (t) => { if (!MK.length || t <= MK[0][0] || t >= MK[MK.length - 1][0]) return [0, 0]; let a = 0, b = MK.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (MK[m][0] <= t) a = m; else b = m; } const A = MK[a], B = MK[b]; let k = (t - A[0]) / Math.max(1e-3, B[0] - A[0]); k = k * k * (3 - 2 * k); return [A[1] + (B[1] - A[1]) * k, A[2] + (B[2] - A[2]) * k]; };
+const loud = (t) => { let q = 0, w = 0; for (let k = -3; k <= 3; k++) { const g = Math.exp((-k * k) / 4); q += g * env(t + k / FPS); w += g; } return q / w; };
+const viseme = (t) => { let o = 0, r = 0; for (const [d, w] of [[-0.03, 0.25], [0, 0.5], [0.03, 0.25]]) { const v = vis1(t + d); o += v[0] * w; r += v[1] * w; } const l = loud(t); return [o * Math.min(1, l * 5) * (0.62 + 0.5 * l), r * Math.min(1, l * 5), l]; };
+const talkStart = (s) => { if (s.talk0 === undefined) { const w = s.talkFrom && TL?.words && TL.words.find((q) => q[0] >= s.t0 - 0.15 && q[0] < s.t1 && q[3].startsWith(s.talkFrom)); s.talk0 = w ? w[0] - 0.1 : -1; } return s.talk0; };
+window.draw = (i, t, still = false) => {
+  const c = prep(i), { s, C } = c, d = t - s.t0, D = s.t1 - s.t0, u = Math.min(1, d / D), V = (a) => new T.Vector3(...a), push = s.push ?? 0.09, a0 = V(s.at), c0 = V(s.cam), a1 = s.at2 ? V(s.at2) : a0.clone(), c1 = s.cam2 ? V(s.cam2) : c0.clone().lerp(a0, push), e = s.ease ? u * u * (3 - 2 * u) : u;
+  const at = a0.clone().lerp(a1, e), cam = c0.clone().lerp(c1, e), far = cam.distanceTo(at) * (s.hand ?? 1); cam.x += nz(t, 1) * 0.0045 * far; cam.y += nz(t, 5) * 0.004 * far; at.x += nz(t * 0.8, 9) * 0.0018 * far;
+  for (const [st, amp, len = 0.5] of s.shake || []) if (d >= st && d < st + len) { const k = amp * (1 - (d - st) / len); cam.x += k * Math.sin(d * 71); cam.y += k * Math.cos(d * 83); }
+  C.position.copy(cam); C.up.set(Math.sin(s.roll || 0), Math.cos(s.roll || 0), 0); C.lookAt(at); R.toneMappingExposure = s.exp || 1.1;
+  for (const p of c.P) { const q = p.userData, h = q.head, sd = q.seed; h.rotation.set(q.tilt[0] + 0.018 * nz(t, sd), q.tilt[1] + 0.035 * nz(t * 0.7, sd + 3), q.tilt[2] + 0.014 * nz(t * 0.9, sd + 6)); p.position.y = q.y0 + 0.018 * Math.sin(t * 1.9 + sd) * p.scale.y; if (q.hair) { q.hair.rotation.z = 0.014 * nz(t * 1.1, sd + 8); q.hair.rotation.x = 0.012 * nz(t, sd + 11); }
+    if (!q.faces.length) continue; const f = q.faces[0], rig = f[1].userData.rig;
+    if (rig) { const rest = f[1].userData.rest; if (q.mouth) rig(...q.mouth); else if (q.talk && TL && t >= talkStart(s)) { const [o, r, l] = viseme(t); rig(0.03 + 0.92 * o, r * 0.8, 0.55 * l); h.rotation.x += 0.03 * l; h.rotation.z += 0.012 * Math.sin(t * 2.6) * l; } else rig(rest * (1 + 0.1 * nz(t * 1.7, sd)), 0, 0.12 * nz(t * 0.5, sd + 2)); }
+    const ph = (t + hash(sd) * 3) % (2.6 + hash(sd + 1) * 1.4), bl = still || s.blink === false ? 0 : ph < 0.07 ? ph / 0.07 : ph < 0.17 ? 1 - (ph - 0.07) / 0.1 : 0, g0 = Math.floor(t / 1.15 + hash(sd) * 5), gx1 = still ? 0 : (hash(g0 + sd) - 0.5) * 0.16, gy = still ? 0 : (hash(g0 + sd + 9) - 0.5) * 0.08;
+    for (const v of q.faces) { v[1].visible = v === f; if (v === f) { for (const l of v[1].userData.lids) l.rotation.x = -0.42 + 1.37 * bl; for (const z of v[1].userData.hls || []) z.visible = bl < 0.35; for (const y of v[1].userData.eyes) y.rotation.set(y.userData.r0[0] + gy, y.userData.r0[1] + gx1, 0); } } }
+  for (const l of c.L) l.intensity = l.userData.flick * (1 + 0.1 * nz(t * 6, 2) + 0.06 * Math.sin(t * 31)); for (const f of c.F) { const k = f.userData.flame; f.scale.set(k * (1 + 0.07 * nz(t * 7, 4)), k * (1 + 0.13 * nz(t * 9, 1)), k); f.rotation.z = 0.05 * nz(t * 5, 3); }
+  for (const o of c.M) o.position.x = o.userData.x0 + 0.5 * Math.sin(t * 0.25 + o.userData.mist) + d * 0.12; for (const o of c.Q) o.position.y = -((t * 15) % 24) + 0; if (c.Q.length) for (const o of c.Q) { if (!o.userData.twin) { o.userData.twin = o.clone(); o.userData.twin.userData = {}; c.S.add(o.userData.twin); } o.userData.twin.position.y = o.position.y + 24; }
+  s.anim?.({ t: d, u, D, K, T, ...c, person: c.by, env: env(t) });
+  R.render(c.S, C); post(s, t, still); return true;
+};
+window.jpg = (i, t, still, q = 0.93) => { draw(i, t, still); return out.toDataURL('image/jpeg', q); };
+/* one whole shot -> H.264, encoded inside the browser (hardware when there is any), posted to the local server */
+window.encodeShot = async (i, f0, f1, url) => {
+  const base = { codec: 'avc1.640032', width: W, height: H, bitrate: 14e6, framerate: FPS, avc: { format: 'annexb' } }; let cfg = null; for (const h of ['prefer-hardware', 'prefer-software']) { const c = { ...base, hardwareAcceleration: h }; if (!cfg && (await VideoEncoder.isConfigSupported(c)).supported) cfg = c; } if (!cfg) return false;
+  const parts = []; let err = null; const e = new VideoEncoder({ output: (c) => { const b = new Uint8Array(c.byteLength); c.copyTo(b); parts.push(b); }, error: (z) => { err = z; } }); e.configure(cfg);
+  for (let f = f0; f < f1; f++) { draw(i, f / FPS, false); const v = new VideoFrame(out, { timestamp: Math.round((f - f0) * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); e.encode(v, { keyFrame: (f - f0) % 60 === 0 }); v.close(); while (e.encodeQueueSize > 3) await new Promise((r) => setTimeout(r, 2)); if (err) throw err; }
+  await e.flush(); e.close(); if (parts.length !== f1 - f0) throw new Error(`encoder gave ${parts.length} of ${f1 - f0} frames`); const r = await fetch(url, { method: 'POST', body: new Blob(parts) }); if (!r.ok) throw new Error('upload failed'); return true;
+};
+window.info = { fps: FPS, shots: shots.map((s) => ({ name: s.name, t0: s.t0, t1: s.t1 })), cues: shots.flatMap((s) => (s.sfx || []).map(([t, type, gain = 1, len]) => ({ t: +(s.t0 + t).toFixed(3), type, gain, len: len === 'shot' ? s.t1 - s.t0 - t : len }))) };
+window.ready = true;
+} catch (e) { window.bootError = e.stack || String(e); }
+</script>

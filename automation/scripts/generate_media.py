@@ -272,6 +272,7 @@ def _synthesize_xtts(text: str, ref_wav: Path, out_wav: Path, srt_path: Path, la
         split_sentences=True,
         temperature=0.72,
         repetition_penalty=5.0,
+        speed=1.12,
     )
     _write_proportional_srt(text, out_wav, srt_path)
 

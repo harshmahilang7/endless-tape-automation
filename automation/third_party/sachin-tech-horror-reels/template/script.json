@@ -1,0 +1,227 @@
+{
+ "title": "Paanchvi Thaali",
+ "part": 1,
+ "parts": 3,
+ "lead": 0.3,
+ "outro": 3.7,
+ "music": "dread",
+ "endCard": "*PART *2\nkal raat",
+ "colors": {
+  "narrator": "#ffffff",
+  "maa": "#eaf3b8",
+  "ghost": "#ffb3a0"
+ },
+ "lines": [
+  {
+   "who": "narrator",
+   "text": "हमारे घर में चार लोग हैं। पर माँ... थाली पाँच लगाती है।",
+   "cap": "Hamare ghar mein / *chaar log hain. | Par Maa... / thaali *paanch lagati hai."
+  },
+  {
+   "who": "narrator",
+   "text": "पाँचवीं किसकी है? माँ कहती है... उस तरफ़ मत देखना।",
+   "cap": "*Paanchvi kiski hai? | Maa kehti hai... | us taraf / *mat dekhna."
+  },
+  {
+   "who": "narrator",
+   "text": "और हर सुबह... वो थाली खाली मिलती है।",
+   "cap": "Aur har subah... | woh thaali / *khaali milti hai."
+  },
+  {
+   "who": "narrator",
+   "text": "आज रात... माँ ने सिर्फ़ चार थालियाँ लगाईं।",
+   "cap": "Aaj raat... | Maa ne sirf / *chaar thaaliyan lagayi."
+  },
+  {
+   "who": "narrator",
+   "text": "मैं खुश हो गई। लगा... वो चला गया।",
+   "cap": "Main khush ho gayi. | Laga... / woh *chala gaya."
+  },
+  {
+   "who": "narrator",
+   "text": "मैंने गिना। माँ... बाबा... भाई...",
+   "cap": "Maine *gina. | Maa... | Baba... | Bhai..."
+  },
+  {
+   "who": "narrator",
+   "text": "और चौथी थाली पर... कोई बैठी थी।",
+   "cap": "Aur chauthi thaali par... | *koi baithi thi."
+  },
+  {
+   "who": "narrator",
+   "text": "मेरे कपड़े। मेरी चूड़ियाँ। मेरा चेहरा।",
+   "cap": "Mere kapde. | Meri chudiyan. | Mera *chehra."
+  },
+  {
+   "who": "narrator",
+   "text": "मैं चीखी... माँ! किसी ने नहीं सुना।",
+   "cap": "Main cheekhi... *Maa! | Kisi ne / *nahi suna."
+  },
+  {
+   "who": "narrator",
+   "text": "बस उसने... धीरे से मेरी तरफ़ देखा। और मुस्कुराई।",
+   "cap": "Bas usne... | dheere se / meri taraf *dekha. | Aur *muskurayi."
+  },
+  {
+   "who": "maa",
+   "text": "माँ उससे बोली... खा ले, बेटी। पीछे मत देखना।",
+   "cap": "Maa usse boli... | kha le, *beti. | Peeche / *mat dekhna."
+  },
+  {
+   "who": "maa",
+   "text": "पाँचवीं... आज भूखी है।",
+   "cap": "Paanchvi... | aaj *bhookhi hai."
+  },
+  {
+   "who": "narrator",
+   "text": "और सच में... मुझे बहुत भूख लगी थी।",
+   "cap": "Aur sach mein... | mujhe bahut / *bhookh lagi thi."
+  }
+ ],
+ "endDelay": 0.75,
+ "tension": [
+  [
+   0,
+   0.6
+  ],
+  [
+   3,
+   0.45
+  ],
+  [
+   6,
+   0.5
+  ],
+  [
+   9.2,
+   0.75
+  ],
+  [
+   12,
+   0.55
+  ],
+  [
+   14.5,
+   0.4
+  ],
+  [
+   18.3,
+   0.12
+  ],
+  [
+   21.4,
+   0.08
+  ],
+  [
+   22,
+   0.5
+  ],
+  [
+   25.9,
+   0.75
+  ],
+  [
+   29,
+   0.9
+  ],
+  [
+   33,
+   1
+  ],
+  [
+   35.4,
+   0.3
+  ],
+  [
+   37,
+   0.5
+  ],
+  [
+   40.2,
+   0.95
+  ],
+  [
+   41.6,
+   0.45
+  ],
+  [
+   44.1,
+   0.9
+  ],
+  [
+   47.8,
+   1
+  ],
+  [
+   48.2,
+   0.55
+  ],
+  [
+   51.1,
+   0.95
+  ],
+  [
+   51.3,
+   0.1
+  ],
+  [
+   52,
+   1
+  ],
+  [
+   55,
+   1
+  ]
+ ],
+ "ghostvoice": [
+  [
+   6.27,
+   6.68,
+   5.72,
+   0.3,
+   "whisper"
+  ],
+  [
+   9.77,
+   10.32,
+   10.36,
+   0.34,
+   "whisper"
+  ],
+  [
+   43.49,
+   43.84,
+   43.84,
+   0.28,
+   "whisper"
+  ],
+  [
+   34.32,
+   35.0,
+   34.55,
+   0.45,
+   "echo"
+  ],
+  [
+   47.02,
+   47.7,
+   47.7,
+   0.34,
+   "whisper"
+  ],
+  [
+   49.31,
+   51.11,
+   49.31,
+   0.17,
+   "low"
+  ],
+  [
+   50.21,
+   51.11,
+   51.4,
+   0.4,
+   "whisper"
+  ]
+ ]
+}
