@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Endless Tape • Automation &amp; Google Flow Queue Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #131a26;
+      --border: #232f45;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #f5b942;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --blue: #60a5fa;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .wrap { max-width: 1100px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: 1.5rem; color: var(--accent); }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .controls { display: flex; gap: 8px; align-items: center; }
+    input, button {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 12px; font-size: 0.85rem;
+    }
+    button { background: var(--accent); color: #111; font-weight: 600; cursor: pointer; border: none; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .card h2 { margin: 0 0 10px; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: center; }
+    .badge { font-size: 0.75rem; padding: 3px 9px; border-radius: 999px; font-weight: 600; }
+    .ok { background: rgba(52,211,153,.15); color: var(--green); }
+    .wait { background: rgba(251,191,36,.15); color: var(--amber); }
+    .busy { background: rgba(96,165,250,.15); color: var(--blue); }
+    .meta { color: var(--muted); font-size: 0.85rem; line-height: 1.55; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    code { background: #0d131d; padding: 2px 6px; border-radius: 5px; font-size: 0.82rem; color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Endless Tape • Multi-Bot &amp; Google Flow Queue</h1>
+        <div class="sub">Public runners (unlimited minutes) + Private <code>gflow-hub</code> sequential lock (0 Actions minutes)</div>
+      </div>
+      <div class="controls">
+        <input id="token" type="password" placeholder="Optional GitHub PAT (for private gflow-hub)" />
+        <button onclick="refreshAll()">Refresh Live Status</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Google Flow Lock Status <span id="lockBadge" class="badge ok">Checking...</span></h2>
+        <div id="lockDetails" class="meta">Loading <code>harshmahilang7/gflow-hub/lock.json</code>...</div>
+      </div>
+      <div class="card">
+        <h2>System Architecture <span class="badge ok">0 Private Min</span></h2>
+        <div class="meta">
+          • <strong>endless-tape-automation</strong>: Public (unlimited)<br/>
+          • <strong>systemupdate-bot</strong>: Public (unlimited)<br/>
+          • <strong>film-stock-autopilot</strong>: Public (unlimited)<br/>
+          • <strong>gflow-hub</strong>: Private lock + encrypted session only
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 20px;">
+      <h2>Bot Pipeline Matrix &amp; Recent GitHub Runs</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Bot / Repo</th>
+            <th>Visibility</th>
+            <th>Image / Video Model</th>
+            <th>Fallback</th>
+            <th>Latest Run Status</th>
+          </tr>
+        </thead>
+        <tbody id="botsTable">
+          <tr>
+            <td><strong>Endless Tape</strong> (<code>endless-tape-automation</code>)</td>
+            <td>Public</td>
+            <td><code>nano2</code> (0 cr) + 2.5D FFmpeg</td>
+            <td>Pre-staged 2.5D assets</td>
+            <td id="run-endless">Loading...</td>
+          </tr>
+          <tr>
+            <td><strong>System Update Bot</strong> (<code>systemupdate-bot</code>)</td>
+            <td>Public</td>
+            <td><code>nano2</code> (0 cr) via Flow</td>
+            <td>Cloudflare Flux</td>
+            <td id="run-sysupdate">Loading...</td>
+          </tr>
+          <tr>
+            <td><strong>Filmstock</strong> (<code>film-stock-autopilot</code>)</td>
+            <td>Public</td>
+            <td><code>nano2</code> (0 cr) / <code>veo-lite</code></td>
+            <td>Sequential Wait Queue</td>
+            <td id="run-filmstock">Loading...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const REPOS = [
+      { id: "run-endless", repo: "harshmahilang7/endless-tape-automation" },
+      { id: "run-sysupdate", repo: "harshmahilang7/systemupdate-bot" },
+      { id: "run-filmstock", repo: "harshmahilang7/film-stock-autopilot" }
+    ];
+
+    async function fetchJSON(url, token) {
+      const headers = { "Accept": "application/vnd.github+json" };
+      if (token) headers["Authorization"] = "Bearer " + token;
+      const r = await fetch(url, { headers });
+      if (!r.ok) throw new Error(r.status + " " + r.statusText);
+      return r.json();
+    }
+
+    async function refreshAll() {
+      const token = document.getElementById("token").value.trim();
+      const badge = document.getElementById("lockBadge");
+      const details = document.getElementById("lockDetails");
+
+      try {
+        if (!token) {
+          badge.className = "badge wait";
+          badge.textContent = "Enter PAT for Lock";
+          details.innerHTML = "Public workflow runs load automatically. Paste a GitHub PAT above to inspect private <code>gflow-hub/lock.json</code>.";
+        } else {
+          const res = await fetchJSON("https://api.github.com/repos/harshmahilang7/gflow-hub/contents/lock.json", token);
+          const lock = JSON.parse(atob(res.content));
+          const now = Date.now();
+          const active = lock.owner && lock.expires_at && Date.parse(lock.expires_at) > now;
+          const cooling = lock.cooldown_until && Date.parse(lock.cooldown_until) > now;
+
+          if (active) {
+            badge.className = "badge busy";
+            badge.textContent = "In Use: " + lock.owner;
+            details.innerHTML = `Active Bot: <strong>${lock.owner}</strong><br/>Expires: ${lock.expires_at}`;
+          } else if (cooling) {
+            badge.className = "badge wait";
+            badge.textContent = "Cooldown";
+            details.innerHTML = `Released by: <strong>${lock.released_by || lock.cooldown_by || "-"}</strong><br/>Next available: ${lock.cooldown_until}`;
+          } else {
+            badge.className = "badge ok";
+            badge.textContent = "Free / Ready";
+            details.innerHTML = `Last released by: <strong>${lock.released_by || "none"}</strong><br/>Queue is open for any bot.`;
+          }
+        }
+      } catch (e) {
+        badge.className = "badge wait";
+        badge.textContent = "Lock Error";
+        details.textContent = e.message;
+      }
+
+      for (const item of REPOS) {
+        const el = document.getElementById(item.id);
+        try {
+          const runs = await fetchJSON(`https://api.github.com/repos/${item.repo}/actions/runs?per_page=1`, token);
+          const r = runs.workflow_runs?.[0];
+          if (!r) { el.textContent = "No runs yet"; continue; }
+          const cls = r.status === "completed" ? (r.conclusion === "success" ? "ok" : "wait") : "busy";
+          el.innerHTML = `<span class="badge ${cls}">${r.status}${r.conclusion ? " (" + r.conclusion + ")" : ""}</span> <span class="meta">${r.name}</span>`;
+        } catch (e) {
+          el.textContent = "Unavailable (" + e.message + ")";
+        }
+      }
+    }
+
+    refreshAll();
+  </script>
+</body>
+</html>
