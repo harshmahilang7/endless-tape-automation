@@ -5,6 +5,10 @@
 automation/work/
 automation/demo_work/
 automation/demo_hindi/
+automation/demo_real/
+automation/demo_mahakavya/
+automation/assets/voice_pack/
+VOICE.zip
 gflow/.venv/
 local_audio/.venv/
 logs/

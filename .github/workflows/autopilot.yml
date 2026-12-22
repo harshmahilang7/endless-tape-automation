@@ -46,16 +46,18 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg xvfb fonts-dejavu-core
 
-      - name: Cache HuggingFace TTS model
+      - name: Cache TTS models
         uses: actions/cache@v4
         with:
-          path: ~/.cache/huggingface
-          key: hf-indic-parler-tts-v1
+          path: |
+            ~/.cache/huggingface
+            ~/.local/share/tts
+          key: tts-xtts-parler-v1
 
       - name: Install Python dependencies
         run: |
           pip install -r automation/requirements.txt
-          pip install "torch==2.5.1" "protobuf>=5.26" soundfile transformers parler-tts --extra-index-url https://download.pytorch.org/whl/cpu
+          pip install "torch==2.5.1" "torchaudio==2.5.1" "transformers==4.57.1" "protobuf>=5.26" coqui-tts soundfile parler-tts --extra-index-url https://download.pytorch.org/whl/cpu
           playwright install chromium
 
       - name: Restore gflow session

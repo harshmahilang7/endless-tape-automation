@@ -207,7 +207,8 @@ CURRENT YOUTUBE SEARCH TRENDS:
 REQUIREMENTS:
 - Cultural & Scriptural Respect: Maintain a reverent, devotional tone at all times. Depict all Hindu deities (Shri Ram, Shri Krishna, Mahadev, Maa Durga, Hanuman ji, etc.) with dignity and traditional accuracy; avoid any fabricated controversy or offensive phrasing.
 - `hook`: a punchy 12-18 word opening curiosity hook in {lang_label} (first 4-5 seconds of the video — start with a respectful, intriguing question like "क्या आप जानते हैं..." or "आखिर क्यों...", NO "welcome" or "namaskar").
-- Exactly {num_chapters} chapters for the long-form story, each narration ~{words_per_chapter} words (vivid, emotional, viral documentary storytelling pacing — short punchy sentences, zero filler).
+- `hook_emotion`: one of ["curious", "dark_documentary", "emotional", "shoke", "extremely_excited"].
+- Exactly {num_chapters} chapters for the long-form story, each narration ~{words_per_chapter} words (vivid, emotional, viral documentary storytelling pacing — short punchy sentences, zero filler) and an `emotion` field choosing the best match from ["dark_documentary", "emotional", "relaxed", "curious", "angry", "shoke", "extremely_excited", "innocent", "secret_whispering", "pleading", "scared_voice"].
 - Each chapter MUST have a `shots` array of **3 distinct English image prompts** (Shot 1: wide establishing shot, Shot 2: medium character interaction, Shot 3: expressive close-up/reaction shot) styled as: "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, warm golden-hour or firelit lighting, shallow depth of field, rich skin/cloth/mud-hut/temple textures, expressive faces, NO text or watermarks". Also include `image_prompt` equal to `shots[0]`.
 - `title`: SEO-optimized <= 75 chars.
 - `thumb_text`: 2-4 punchy uppercase words for the thumbnail.
@@ -224,6 +225,7 @@ Return STRICT JSON matching this schema:
 {{
   "title": "...",
   "hook": "...",
+  "hook_emotion": "curious",
   "duration_minutes": {duration_minutes},
   "language": "{language}",
   "voice": "{voice}",
@@ -236,6 +238,7 @@ Return STRICT JSON matching this schema:
   "chapters": [
     {{
       "chapter_title": "...",
+      "emotion": "dark_documentary",
       "narration": "...",
       "image_prompt": "...",
       "shots": ["wide shot...", "medium shot...", "close-up shot..."]
@@ -243,6 +246,7 @@ Return STRICT JSON matching this schema:
   ],
   "short": {{
     "title": "...",
+    "emotion": "curious",
     "narration": "...",
     "image_prompts": ["...", "...", "...", "..."],
     "description": "...",

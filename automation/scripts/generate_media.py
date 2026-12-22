@@ -234,14 +234,32 @@ def _synthesize_parler(text: str, out_wav: Path, srt_path: Path) -> None:
     _write_proportional_srt(text, out_wav, srt_path)
 
 
+def _resolve_emotion_ref(emotion: str, default_ref: Path | None) -> Path | None:
+    slug = (emotion or "dark_documentary").strip().lower().replace(" ", "_")
+    candidate = Path("assets/voice_refs") / f"{slug}.wav"
+    if candidate.exists():
+        return candidate
+    if default_ref and default_ref.exists():
+        return default_ref
+    fallback = Path("assets/voice_refs/dark_documentary.wav")
+    return fallback if fallback.exists() else None
+
+
 def _synthesize_xtts(text: str, ref_wav: Path, out_wav: Path, srt_path: Path, language: str = "hi") -> None:
-    """$0 Unlimited realistic Hindi voice cloning via Coqui XTTS-v2 (Colab T4 / GPU)."""
+    """$0 Unlimited realistic Hindi voice cloning via Coqui XTTS-v2 (Colab T4 / GPU or CPU)."""
     global _XTTS_MODEL
     import torch
     from TTS.api import TTS
 
+    os.environ.setdefault("COQUI_TOS_AGREED", "1")
     if _XTTS_MODEL is None:
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = "cpu"
+        if torch.cuda.is_available():
+            try:
+                _ = torch.zeros(1, device="cuda") + 1
+                device = "cuda"
+            except Exception:
+                device = "cpu"
         print(f"[media] Loading XTTS-v2 on {device}...")
         _XTTS_MODEL = TTS("tts_models/multilingual/multi-dataset/xtts_v2").to(device)
 
@@ -252,6 +270,8 @@ def _synthesize_xtts(text: str, ref_wav: Path, out_wav: Path, srt_path: Path, la
         language=language,
         file_path=str(out_wav),
         split_sentences=True,
+        temperature=0.72,
+        repetition_penalty=5.0,
     )
     _write_proportional_srt(text, out_wav, srt_path)
 
@@ -313,6 +333,7 @@ def synthesize_tts(
     tts_engine: str = "auto",
     ref_wav: Path | None = None,
     language: str = "hi",
+    emotion: str = "dark_documentary",
 ) -> Path:
     if tts_engine == "elevenlabs" or (tts_engine == "auto" and os.getenv("ELEVENLABS_API_KEY")):
         _synthesize_elevenlabs(text, audio_path, srt_path)
@@ -328,13 +349,14 @@ def synthesize_tts(
         _synthesize_parler(text, wav_path, srt_path)
         return wav_path
 
-    use_xtts = tts_engine == "xtts" or (tts_engine == "auto" and ref_wav and ref_wav.exists())
+    resolved_ref = _resolve_emotion_ref(emotion, ref_wav)
+    use_xtts = tts_engine == "xtts" or (tts_engine == "auto" and resolved_ref is not None)
     if use_xtts:
-        if not (ref_wav and ref_wav.exists()):
-            raise FileNotFoundError(f"XTTS requested but reference audio not found: {ref_wav}")
+        if not (resolved_ref and resolved_ref.exists()):
+            raise FileNotFoundError(f"XTTS requested but reference audio not found: {resolved_ref}")
         try:
             wav_path = audio_path.with_suffix(".wav")
-            _synthesize_xtts(text, ref_wav, wav_path, srt_path, language=language)
+            _synthesize_xtts(text, resolved_ref, wav_path, srt_path, language=language)
             return wav_path
         except Exception as exc:
             if tts_engine == "xtts":
@@ -582,6 +604,7 @@ def main() -> None:
             h_file = synthesize_tts(
                 plan["hook"], voice, work / "audio" / "hook.mp3", work / "audio" / "hook.srt",
                 tts_engine=args.tts_engine, ref_wav=ref_wav, language=lang,
+                emotion=plan.get("hook_emotion", "curious"),
             )
             mix_chapter_audio(h_file, pad_wav, work / "audio" / "hook_mix.wav")
 
@@ -607,6 +630,7 @@ def main() -> None:
             voice_file = synthesize_tts(
                 ch["narration"], voice, mp3, srt,
                 tts_engine=args.tts_engine, ref_wav=ref_wav, language=lang,
+                emotion=ch.get("emotion", "dark_documentary"),
             )
             mix_chapter_audio(voice_file, pad_wav, mix, sfx_wav=sfx_wav)
 
@@ -646,6 +670,7 @@ def main() -> None:
         s_voice_file = synthesize_tts(
             short["narration"], voice, s_mp3, s_srt,
             tts_engine=args.tts_engine, ref_wav=ref_wav, language=lang,
+            emotion=short.get("emotion", "curious"),
         )
         mix_chapter_audio(s_voice_file, pad_wav, s_mix)
 
