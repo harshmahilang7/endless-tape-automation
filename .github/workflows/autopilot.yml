@@ -57,7 +57,8 @@ jobs:
       - name: Install Python dependencies
         run: |
           pip install -r automation/requirements.txt
-          pip install "torch==2.5.1" "torchaudio==2.5.1" "transformers==4.57.1" "protobuf>=5.26" coqui-tts soundfile parler-tts --extra-index-url https://download.pytorch.org/whl/cpu
+          pip install "torch==2.5.1" "torchaudio==2.5.1" "protobuf>=5.26" coqui-tts soundfile --extra-index-url https://download.pytorch.org/whl/cpu
+          pip install --no-deps parler-tts || true
           playwright install chromium
 
       - name: Restore gflow session
@@ -71,8 +72,9 @@ jobs:
           if [ -n "$GFLOW_HUB_REPO" ]; then REPO_ARG="--repo $GFLOW_HUB_REPO"; fi
           gh release download gflow-session $REPO_ARG -p "gflow_linux.tgz.enc" -D /tmp || true
           if [ -f /tmp/gflow_linux.tgz.enc ]; then
+            mkdir -p "$HOME/.local/share/gflow-cli"
             openssl enc -aes-256-cbc -d -pbkdf2 -in /tmp/gflow_linux.tgz.enc -out /tmp/gflow_linux.tgz -pass env:GFLOW_ENC_KEY
-            tar -xzf /tmp/gflow_linux.tgz -C "$HOME"
+            tar -xzf /tmp/gflow_linux.tgz -C "$HOME/.local/share/gflow-cli"
           fi
 
       - name: Acquire sequential Google Flow lock (if hub configured)
