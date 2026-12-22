@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Endless Tape • Automation &amp; Google Flow Queue Dashboard</title>
+  <title>Endless Tape • Automation &amp; Google Flow Queue</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -14,32 +14,38 @@
       --accent: #f5b942;
       --green: #34d399;
       --amber: #fbbf24;
-      --red: #f87171;
       --blue: #60a5fa;
+      --red: #f87171;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
-    .wrap { max-width: 1100px; margin: 0 auto; }
-    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
-    h1 { margin: 0; font-size: 1.5rem; color: var(--accent); }
-    .sub { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
-    .controls { display: flex; gap: 8px; align-items: center; }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 1.45rem; color: var(--accent); }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     input, button {
       background: var(--card); color: var(--text); border: 1px solid var(--border);
       border-radius: 8px; padding: 8px 12px; font-size: 0.85rem;
     }
+    input { min-width: 260px; }
     button { background: var(--accent); color: #111; font-weight: 600; cursor: pointer; border: none; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 20px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
-    .card h2 { margin: 0 0 10px; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: center; }
-    .badge { font-size: 0.75rem; padding: 3px 9px; border-radius: 999px; font-weight: 600; }
+    .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+    .stat .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: .04em; }
+    .stat .val { font-size: 1.15rem; font-weight: 700; margin-top: 6px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 20px; overflow-x: auto; }
+    .card h2 { margin: 0 0 12px; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: center; }
+    .badge { font-size: 0.75rem; padding: 3px 9px; border-radius: 999px; font-weight: 600; display: inline-block; }
     .ok { background: rgba(52,211,153,.15); color: var(--green); }
     .wait { background: rgba(251,191,36,.15); color: var(--amber); }
     .busy { background: rgba(96,165,250,.15); color: var(--blue); }
-    .meta { color: var(--muted); font-size: 0.85rem; line-height: 1.55; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; }
+    .err { background: rgba(248,113,113,.15); color: var(--red); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.87rem; min-width: 720px; }
+    th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: .03em; }
+    a { color: #93c5fd; text-decoration: none; }
+    a:hover { text-decoration: underline; }
     code { background: #0d131d; padding: 2px 6px; border-radius: 5px; font-size: 0.82rem; color: #93c5fd; }
   </style>
 </head>
@@ -48,75 +54,87 @@
     <header>
       <div>
         <h1>Endless Tape • Multi-Bot &amp; Google Flow Queue</h1>
-        <div class="sub">Public runners (unlimited minutes) + Private <code>gflow-hub</code> sequential lock (0 Actions minutes)</div>
+        <div class="sub">All 3 bots run on <strong>Public Repos</strong> (Unlimited Free Minutes). Private <code>gflow-hub</code> uses <strong>0 Actions Minutes</strong>.</div>
       </div>
       <div class="controls">
-        <input id="token" type="password" placeholder="Optional GitHub PAT (for private gflow-hub)" />
-        <button onclick="refreshAll()">Refresh Live Status</button>
+        <input id="token" type="password" placeholder="GitHub PAT (saved in browser for private gflow-hub)" />
+        <button onclick="saveAndRefresh()">Refresh Live</button>
       </div>
     </header>
 
-    <div class="grid">
-      <div class="card">
-        <h2>Google Flow Lock Status <span id="lockBadge" class="badge ok">Checking...</span></h2>
-        <div id="lockDetails" class="meta">Loading <code>harshmahilang7/gflow-hub/lock.json</code>...</div>
+    <div class="summary">
+      <div class="stat">
+        <div class="label">Google Flow Lock</div>
+        <div class="val" id="statLock">Checking...</div>
       </div>
-      <div class="card">
-        <h2>System Architecture <span class="badge ok">0 Private Min</span></h2>
-        <div class="meta">
-          • <strong>endless-tape-automation</strong>: Public (unlimited)<br/>
-          • <strong>systemupdate-bot</strong>: Public (unlimited)<br/>
-          • <strong>film-stock-autopilot</strong>: Public (unlimited)<br/>
-          • <strong>gflow-hub</strong>: Private lock + encrypted session only
-        </div>
+      <div class="stat">
+        <div class="label">Active / Last Bot</div>
+        <div class="val" id="statOwner">-</div>
+      </div>
+      <div class="stat">
+        <div class="label">Cooldown / Next Slot</div>
+        <div class="val" id="statCooldown">-</div>
+      </div>
+      <div class="stat">
+        <div class="label">Private Minutes Used</div>
+        <div class="val" style="color: var(--green);">0 / 2,000 min</div>
       </div>
     </div>
 
-    <div class="card" style="margin-bottom: 20px;">
-      <h2>Bot Pipeline Matrix &amp; Recent GitHub Runs</h2>
+    <div class="card">
+      <h2>1. Bot Pipelines &amp; Live Workflow Runs <span class="badge ok">Public Unlimited</span></h2>
       <table>
         <thead>
           <tr>
-            <th>Bot / Repo</th>
-            <th>Visibility</th>
-            <th>Image / Video Model</th>
+            <th>Bot Name</th>
+            <th>Repository</th>
+            <th>Primary Model</th>
             <th>Fallback</th>
-            <th>Latest Run Status</th>
+            <th>Latest Workflow</th>
+            <th>Status</th>
+            <th>Updated (Local)</th>
+            <th>Run Link</th>
           </tr>
         </thead>
-        <tbody id="botsTable">
+        <tbody id="botsBody">
+          <tr><td colspan="8" style="color: var(--muted);">Loading live GitHub Actions runs...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>2. Google Flow Queue &amp; Lock Activity Log <span class="badge busy">Sequential Mutex</span></h2>
+      <table>
+        <thead>
           <tr>
-            <td><strong>Endless Tape</strong> (<code>endless-tape-automation</code>)</td>
-            <td>Public</td>
-            <td><code>nano2</code> (0 cr) + 2.5D FFmpeg</td>
-            <td>Pre-staged 2.5D assets</td>
-            <td id="run-endless">Loading...</td>
+            <th>Time (Local)</th>
+            <th>Bot</th>
+            <th>Action</th>
+            <th>Details</th>
           </tr>
-          <tr>
-            <td><strong>System Update Bot</strong> (<code>systemupdate-bot</code>)</td>
-            <td>Public</td>
-            <td><code>nano2</code> (0 cr) via Flow</td>
-            <td>Cloudflare Flux</td>
-            <td id="run-sysupdate">Loading...</td>
-          </tr>
-          <tr>
-            <td><strong>Filmstock</strong> (<code>film-stock-autopilot</code>)</td>
-            <td>Public</td>
-            <td><code>nano2</code> (0 cr) / <code>veo-lite</code></td>
-            <td>Sequential Wait Queue</td>
-            <td id="run-filmstock">Loading...</td>
-          </tr>
+        </thead>
+        <tbody id="lockLogBody">
+          <tr><td colspan="4" style="color: var(--muted);">Enter your GitHub PAT above once to view private <code>gflow-hub</code> lock history.</td></tr>
         </tbody>
       </table>
     </div>
   </div>
 
   <script>
-    const REPOS = [
-      { id: "run-endless", repo: "harshmahilang7/endless-tape-automation" },
-      { id: "run-sysupdate", repo: "harshmahilang7/systemupdate-bot" },
-      { id: "run-filmstock", repo: "harshmahilang7/film-stock-autopilot" }
+    const BOTS = [
+      { name: "Endless Tape", repo: "harshmahilang7/endless-tape-automation", model: "nano2 (0 cr) + 2.5D FFmpeg", fallback: "Pre-staged 2.5D assets" },
+      { name: "System Update Bot", repo: "harshmahilang7/systemupdate-bot", model: "nano2 (0 cr) / Flux", fallback: "Cloudflare Flux" },
+      { name: "Filmstock", repo: "harshmahilang7/film-stock-autopilot", model: "nano2 (0 cr) / veo-lite", fallback: "Sequential Wait Queue" }
     ];
+
+    const saved = localStorage.getItem("et_gh_pat") || "";
+    if (saved) document.getElementById("token").value = saved;
+
+    function saveAndRefresh() {
+      const t = document.getElementById("token").value.trim();
+      if (t) localStorage.setItem("et_gh_pat", t);
+      refreshAll();
+    }
 
     async function fetchJSON(url, token) {
       const headers = { "Accept": "application/vnd.github+json" };
@@ -126,58 +144,99 @@
       return r.json();
     }
 
+    function fmtTime(iso) {
+      return iso ? new Date(iso).toLocaleString() : "-";
+    }
+
     async function refreshAll() {
       const token = document.getElementById("token").value.trim();
-      const badge = document.getElementById("lockBadge");
-      const details = document.getElementById("lockDetails");
+      const botsBody = document.getElementById("botsBody");
+      const rows = [];
 
-      try {
-        if (!token) {
-          badge.className = "badge wait";
-          badge.textContent = "Enter PAT for Lock";
-          details.innerHTML = "Public workflow runs load automatically. Paste a GitHub PAT above to inspect private <code>gflow-hub/lock.json</code>.";
-        } else {
-          const res = await fetchJSON("https://api.github.com/repos/harshmahilang7/gflow-hub/contents/lock.json", token);
-          const lock = JSON.parse(atob(res.content));
-          const now = Date.now();
-          const active = lock.owner && lock.expires_at && Date.parse(lock.expires_at) > now;
-          const cooling = lock.cooldown_until && Date.parse(lock.cooldown_until) > now;
-
-          if (active) {
-            badge.className = "badge busy";
-            badge.textContent = "In Use: " + lock.owner;
-            details.innerHTML = `Active Bot: <strong>${lock.owner}</strong><br/>Expires: ${lock.expires_at}`;
-          } else if (cooling) {
-            badge.className = "badge wait";
-            badge.textContent = "Cooldown";
-            details.innerHTML = `Released by: <strong>${lock.released_by || lock.cooldown_by || "-"}</strong><br/>Next available: ${lock.cooldown_until}`;
-          } else {
-            badge.className = "badge ok";
-            badge.textContent = "Free / Ready";
-            details.innerHTML = `Last released by: <strong>${lock.released_by || "none"}</strong><br/>Queue is open for any bot.`;
+      for (const b of BOTS) {
+        let wf = "-", statusHtml = '<span class="badge wait">No runs</span>', updated = "-", link = "-";
+        try {
+          const data = await fetchJSON(`https://api.github.com/repos/${b.repo}/actions/runs?per_page=1`, token);
+          const r = data.workflow_runs?.[0];
+          if (r) {
+            wf = r.name;
+            const cls = r.status === "completed" ? (r.conclusion === "success" ? "ok" : "err") : "busy";
+            statusHtml = `<span class="badge ${cls}">${r.status}${r.conclusion ? " / " + r.conclusion : ""}</span>`;
+            updated = fmtTime(r.updated_at);
+            link = `<a href="${r.html_url}" target="_blank">View Run #${r.run_number}</a>`;
           }
+        } catch (e) {
+          statusHtml = `<span class="badge err">${e.message}</span>`;
         }
-      } catch (e) {
-        badge.className = "badge wait";
-        badge.textContent = "Lock Error";
-        details.textContent = e.message;
+        rows.push(`<tr>
+          <td><strong>${b.name}</strong></td>
+          <td><a href="https://github.com/${b.repo}" target="_blank"><code>${b.repo.split("/")[1]}</code></a></td>
+          <td><code>${b.model}</code></td>
+          <td>${b.fallback}</td>
+          <td>${wf}</td>
+          <td>${statusHtml}</td>
+          <td>${updated}</td>
+          <td>${link}</td>
+        </tr>`);
+      }
+      botsBody.innerHTML = rows.join("");
+
+      const statLock = document.getElementById("statLock");
+      const statOwner = document.getElementById("statOwner");
+      const statCooldown = document.getElementById("statCooldown");
+      const logBody = document.getElementById("lockLogBody");
+
+      if (!token) {
+        statLock.innerHTML = '<span class="badge wait">PAT Needed</span>';
+        statOwner.textContent = "-";
+        statCooldown.textContent = "Paste PAT above";
+        return;
       }
 
-      for (const item of REPOS) {
-        const el = document.getElementById(item.id);
-        try {
-          const runs = await fetchJSON(`https://api.github.com/repos/${item.repo}/actions/runs?per_page=1`, token);
-          const r = runs.workflow_runs?.[0];
-          if (!r) { el.textContent = "No runs yet"; continue; }
-          const cls = r.status === "completed" ? (r.conclusion === "success" ? "ok" : "wait") : "busy";
-          el.innerHTML = `<span class="badge ${cls}">${r.status}${r.conclusion ? " (" + r.conclusion + ")" : ""}</span> <span class="meta">${r.name}</span>`;
-        } catch (e) {
-          el.textContent = "Unavailable (" + e.message + ")";
+      try {
+        const res = await fetchJSON("https://api.github.com/repos/harshmahilang7/gflow-hub/contents/lock.json", token);
+        const lock = JSON.parse(atob(res.content));
+        const now = Date.now();
+        const active = lock.owner && lock.expires_at && Date.parse(lock.expires_at) > now;
+        const cooling = lock.cooldown_until && Date.parse(lock.cooldown_until) > now;
+
+        if (active) {
+          statLock.innerHTML = '<span class="badge busy">Generating</span>';
+          statOwner.textContent = lock.owner;
+          statCooldown.textContent = "Expires " + fmtTime(lock.expires_at);
+        } else if (cooling) {
+          statLock.innerHTML = '<span class="badge wait">Cooldown Wait</span>';
+          statOwner.textContent = lock.released_by || lock.cooldown_by || "-";
+          statCooldown.textContent = "Ready at " + fmtTime(lock.cooldown_until);
+        } else {
+          statLock.innerHTML = '<span class="badge ok">Free / Ready</span>';
+          statOwner.textContent = lock.released_by || "None";
+          statCooldown.textContent = "Immediate";
         }
+
+        const commits = await fetchJSON("https://api.github.com/repos/harshmahilang7/gflow-hub/commits?path=lock.json&per_page=12", token);
+        logBody.innerHTML = commits.map(c => {
+          const msg = c.commit.message;
+          const isAcq = msg.includes("acquire");
+          const isCd = msg.includes("rate-limit");
+          const cls = isAcq ? "busy" : (isCd ? "err" : "ok");
+          const botMatch = msg.match(/by ([a-z0-9_-]+)/i);
+          const bot = botMatch ? botMatch[1] : "system";
+          return `<tr>
+            <td>${fmtTime(c.commit.author.date)}</td>
+            <td><strong>${bot}</strong></td>
+            <td><span class="badge ${cls}">${isAcq ? "Acquired" : (isCd ? "Rate-Limit" : "Released")}</span></td>
+            <td><code>${msg}</code></td>
+          </tr>`;
+        }).join("");
+      } catch (e) {
+        statLock.innerHTML = '<span class="badge err">Error</span>';
+        logBody.innerHTML = `<tr><td colspan="4">${e.message}</td></tr>`;
       }
     }
 
     refreshAll();
+    setInterval(refreshAll, 30000);
   </script>
 </body>
 </html>
