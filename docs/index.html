@@ -69,8 +69,8 @@
   <div class="wrap">
     <header>
       <div>
-        <h1>Endless Tape • Multi-Bot &amp; Google Flow Queue</h1>
-        <div class="sub">All 3 bots run on <strong>Public Repos</strong> (Unlimited Free Minutes). Private <code>gflow-hub</code> uses <strong>0 Actions Minutes</strong>.</div>
+        <h1>Endless Tape • Google Flow &amp; Multi-Bot Live Monitor</h1>
+        <div class="sub">Real-time Google Flow active user, cooldown queue, bot runs, and published links</div>
       </div>
       <div class="controls">
         <input id="token" type="password" placeholder="GitHub PAT (saved in browser for private gflow-hub)" />
@@ -102,8 +102,8 @@
         <div class="val" id="statCooldown">-</div>
       </div>
       <div class="stat">
-        <div class="label">Private Minutes Used</div>
-        <div class="val" style="color: var(--green);">0 / 2,000 min</div>
+        <div class="label">Bots Running Now</div>
+        <div class="val" id="statWaiting">0 active</div>
       </div>
     </div>
 
@@ -139,7 +139,7 @@
     </div>
 
     <div class="card">
-      <h2>1. Bot Pipelines &amp; Live Workflow Runs <span class="badge ok">Public Unlimited</span></h2>
+      <h2>1. Bot Pipelines &amp; Live Workflow Runs</h2>
       <table>
         <thead>
           <tr>
@@ -245,6 +245,7 @@
       const token = document.getElementById("token").value.trim();
       const botsBody = document.getElementById("botsBody");
       const rows = [];
+      let activeCount = 0;
 
       for (const b of BOTS) {
         let wf = "-", statusHtml = '<span class="badge wait">No runs</span>', updated = "-", link = "-";
@@ -253,6 +254,7 @@
           const r = data.workflow_runs?.[0];
           if (r) {
             wf = r.name;
+            if (r.status !== "completed") activeCount++;
             const cls = r.status === "completed" ? (r.conclusion === "success" ? "ok" : "err") : "busy";
             statusHtml = `<span class="badge ${cls}">${r.status}${r.conclusion ? " / " + r.conclusion : ""}</span>`;
             updated = fmtTime(r.updated_at);
@@ -273,6 +275,7 @@
         </tr>`);
       }
       botsBody.innerHTML = rows.join("");
+      document.getElementById("statWaiting").textContent = activeCount > 0 ? `${activeCount} running` : "0 running";
 
       const detailCard = document.getElementById("detailCard");
       if (selectedBot === "all") {
@@ -365,29 +368,19 @@
       try {
         const runs = await fetchJSON(`https://api.github.com/repos/${bot.repo}/actions/runs?per_page=100&page=${detailPage}`, token);
         const list = runs.workflow_runs || [];
-        const dRows = await Promise.all(list.map(async (r, idx) => {
+        const dRows = list.map((r) => {
           const cls = r.status === "completed" ? (r.conclusion === "success" ? "ok" : "err") : "busy";
-          let stepsInfo = r.status;
-          if (!append && idx < 15) {
-            try {
-              const jobs = await fetchJSON(`https://api.github.com/repos/${bot.repo}/actions/runs/${r.id}/jobs`, token);
-              const j = jobs.jobs?.[0];
-              if (j?.steps?.length) {
-                const activeStep = j.steps.find(s => s.status === "in_progress") || j.steps[j.steps.length - 1];
-                stepsInfo = `${j.steps.filter(s => s.conclusion === "success").length}/${j.steps.length} steps • ${activeStep.name}`;
-              }
-            } catch (_) {}
-          }
+          const stepCell = `<span id="step-${r.id}"><a href="#" onclick="loadRunSteps('${bot.repo}', ${r.id}); return false;">Check steps</a></span>`;
           return `<tr>
             <td>#${r.run_number}</td>
             <td>${r.name}</td>
             <td><code>${r.event}</code></td>
             <td><span class="badge ${cls}">${r.status}${r.conclusion ? " / " + r.conclusion : ""}</span></td>
             <td>${fmtTime(r.created_at)}</td>
-            <td style="color: var(--muted);">${stepsInfo}</td>
+            <td style="color: var(--muted);">${stepCell}</td>
             <td><a href="${r.html_url}" target="_blank">Open Logs</a></td>
           </tr>`;
-        }));
+        });
 
         if (append) detailBody.insertAdjacentHTML("beforeend", dRows.join(""));
         else detailBody.innerHTML = dRows.length ? dRows.join("") : '<tr><td colspan="7">No runs found.</td></tr>';
@@ -397,6 +390,25 @@
         loadBtn.style.display = (shown < (runs.total_count || 0)) ? "inline-block" : "none";
       } catch (e) {
         if (!append) detailBody.innerHTML = `<tr><td colspan="7">${e.message}</td></tr>`;
+      }
+    }
+
+    async function loadRunSteps(repo, runId) {
+      const token = document.getElementById("token").value.trim();
+      const el = document.getElementById("step-" + runId);
+      if (!el) return;
+      el.textContent = "Loading...";
+      try {
+        const jobs = await fetchJSON(`https://api.github.com/repos/${repo}/actions/runs/${runId}/jobs`, token);
+        const j = jobs.jobs?.[0];
+        if (j?.steps?.length) {
+          const activeStep = j.steps.find(s => s.status === "in_progress") || j.steps[j.steps.length - 1];
+          el.textContent = `${j.steps.filter(s => s.conclusion === "success").length}/${j.steps.length} steps • ${activeStep.name}`;
+        } else {
+          el.textContent = "No steps";
+        }
+      } catch (e) {
+        el.textContent = e.message;
       }
     }
 
