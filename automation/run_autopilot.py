@@ -27,6 +27,7 @@ def main() -> None:
     parser.add_argument("--credit-mode", choices=["zero", "hybrid", "full"], default="hybrid")
     parser.add_argument("--tts-engine", choices=["auto", "elevenlabs", "sarvam", "parler", "xtts", "edge"], default="auto")
     parser.add_argument("--ref-voice", default="assets/narrator_ref.wav")
+    parser.add_argument("--gflow-profile", default="")
     parser.add_argument("--encoder", choices=["auto", "nvenc", "cpu"], default="auto")
     parser.add_argument("--strict-gflow", action="store_true")
     parser.add_argument("--skip-upload", action="store_true")
@@ -64,6 +65,8 @@ def main() -> None:
         "--ref-voice",
         args.ref_voice,
     ]
+    if args.gflow_profile:
+        media_args.extend(["--gflow-profile", args.gflow_profile])
     if args.strict_gflow:
         media_args.append("--strict-gflow")
     _run("generate_media.py", media_args)
