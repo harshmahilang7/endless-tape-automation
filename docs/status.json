@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T21:39:46.532010+00:00",
+  "generated_at": "2026-12-22T22:10:31.934185+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,50 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 12,
+      "total_count": 15,
       "runs": [
+        {
+          "id": 51182918955,
+          "run_number": 2,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "workflow_dispatch",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2026-12-22T22:10:12Z",
+          "updated_at": "2026-12-22T22:10:21Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51182918955"
+        },
+        {
+          "id": 51178252616,
+          "run_number": 9,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-22T21:47:01Z",
+          "updated_at": "2026-12-22T21:47:53Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51178252616"
+        },
+        {
+          "id": 51176795191,
+          "run_number": 8,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-22T21:39:49Z",
+          "updated_at": "2026-12-22T21:40:57Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51176795191"
+        },
         {
           "id": 51176732208,
           "run_number": 1,
           "name": "Refresh Dashboard Snapshot",
           "event": "workflow_dispatch",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2026-12-22T21:39:29Z",
-          "updated_at": "2026-12-22T21:39:37Z",
+          "updated_at": "2026-12-22T21:39:50Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51176732208"
         },
         {
@@ -1259,8 +1292,19 @@
       "repo": "harshmahilang7/film-stock-autopilot",
       "model": "nano2 (0 cr) / veo-lite",
       "fallback": "Sequential Wait Queue",
-      "total_count": 18,
+      "total_count": 19,
       "runs": [
+        {
+          "id": 51181446929,
+          "run_number": 19,
+          "name": "FILM_STOCK Cloud Autopilot",
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-22T22:02:59Z",
+          "updated_at": "2026-12-22T22:09:46Z",
+          "html_url": "https://github.com/harshmahilang7/film-stock-autopilot/actions/runs/51181446929"
+        },
         {
           "id": 51054393291,
           "run_number": 18,
@@ -1464,10 +1508,19 @@
   ],
   "lock": {
     "owner": null,
-    "cooldown_by": "system-update",
-    "cooldown_until": "2026-12-22T21:00:35.426187+00:00"
+    "released_by": "filmstock",
+    "released_at": "2026-12-22T22:08:09.336013+00:00",
+    "cooldown_until": "2026-12-22T22:13:09.336013+00:00"
   },
   "lock_log": [
+    {
+      "date": "2026-12-22T22:08:09Z",
+      "message": "lock: release by filmstock (cooldown 5m)"
+    },
+    {
+      "date": "2026-12-22T22:04:45Z",
+      "message": "lock: acquire by filmstock"
+    },
     {
       "date": "2026-12-22T21:00:35Z",
       "message": "lock: rate-limit cooldown 0m by system-update"
