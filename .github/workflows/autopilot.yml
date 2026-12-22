@@ -72,6 +72,14 @@ jobs:
             tar -xzf /tmp/gflow_linux.tgz -C "$HOME"
           fi
 
+      - name: Acquire sequential Google Flow lock (if hub configured)
+        if: env.GFLOW_HUB_TOKEN != ''
+        env:
+          GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
+          GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
+        run: |
+          python automation/scripts/gflow_lock.py acquire --bot endless-tape --ttl-minutes 20 --wait-minutes 90
+
       - name: Run Stories of God Autopilot
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -93,3 +101,11 @@ jobs:
             --credit-mode "${{ github.event.inputs.credit_mode || 'hybrid' }}" \
             --encoder cpu \
             --strict-gflow
+
+      - name: Release Google Flow lock with 5m anti-ban cooldown
+        if: always() && env.GFLOW_HUB_TOKEN != ''
+        env:
+          GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
+          GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
+        run: |
+          python automation/scripts/gflow_lock.py release --bot endless-tape --cooldown-minutes 5
