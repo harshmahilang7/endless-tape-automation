@@ -102,8 +102,8 @@
         <div class="val" id="statCooldown">-</div>
       </div>
       <div class="stat">
-        <div class="label">Bots Running Now</div>
-        <div class="val" id="statWaiting">0 active</div>
+        <div class="label">Waiting for Google Flow</div>
+        <div class="val" id="statWaiting">None</div>
       </div>
     </div>
 
@@ -285,7 +285,9 @@
             <td>${link}</td>
           </tr>`;
         }).join("");
-        document.getElementById("statWaiting").textContent = activeCount > 0 ? `${activeCount} running` : "0 running";
+        const wList = Array.isArray(snap.lock?.waiting) ? snap.lock.waiting : [];
+        const wNames = wList.map(w => typeof w === "string" ? w : `${w.bot} (${w.reason || "queued"})`);
+        document.getElementById("statWaiting").textContent = wList.length ? `${wList.length}: ${wNames.join(", ")}` : "0 waiting";
 
         renderLock(snap.lock || {}, snap.lock_log || []);
         const detailCard = document.getElementById("detailCard");
@@ -367,6 +369,9 @@
       const flowNow = document.getElementById("flowNow");
       const flowLast = document.getElementById("flowLast");
 
+      const waiting = Array.isArray(lock.waiting) ? lock.waiting : [];
+      const waitingNames = waiting.map(w => typeof w === "string" ? w : `${w.bot} (${w.reason || "queued"})`);
+      document.getElementById("statWaiting").textContent = waiting.length ? `${waiting.length}: ${waitingNames.join(", ")}` : "0 waiting";
       const now = Date.now();
       const active = lock.owner && lock.expires_at && Date.parse(lock.expires_at) > now;
       const cooling = lock.cooldown_until && Date.parse(lock.cooldown_until) > now;
@@ -375,20 +380,20 @@
         statLock.innerHTML = '<span class="badge busy">Generating</span>';
         statOwner.textContent = lock.owner;
         statCooldown.textContent = "Expires " + fmtTime(lock.expires_at);
-        flowNow.innerHTML = `<span style="color:var(--blue);">Currently Using Google Flow: <strong>${lock.owner}</strong></span>`;
-        flowLast.innerHTML = `Acquired: ${fmtTime(lock.acquired_at)}<br/>Lease expires: ${fmtTime(lock.expires_at)}`;
+        flowNow.innerHTML = `<span style="color:var(--blue);">Using Google Flow: <strong>${lock.owner}</strong> — ${lock.reason || "generation"}</span>`;
+        flowLast.innerHTML = `Started: ${fmtTime(lock.acquired_at)}<br/>Expires: ${fmtTime(lock.expires_at)} | Pending: ${waiting.length}`;
       } else if (cooling) {
         statLock.innerHTML = '<span class="badge wait">Cooldown Wait</span>';
         statOwner.textContent = lock.released_by || lock.cooldown_by || "-";
         statCooldown.textContent = "Ready at " + fmtTime(lock.cooldown_until);
         flowNow.innerHTML = `<span style="color:var(--amber);">Cooldown Period Active — No bot using Google Flow</span>`;
-        flowLast.innerHTML = `Last used by: <strong>${lock.released_by || lock.cooldown_by || "-"}</strong><br/>Next free: ${fmtTime(lock.cooldown_until)}`;
+        flowLast.innerHTML = `Last used by: <strong>${lock.released_by || lock.cooldown_by || "-"}</strong><br/>Next free: ${fmtTime(lock.cooldown_until)} | Pending: ${waiting.length}`;
       } else {
         statLock.innerHTML = '<span class="badge ok">Free / Ready</span>';
         statOwner.textContent = lock.released_by || "None";
         statCooldown.textContent = "Immediate";
         flowNow.innerHTML = `<span style="color:var(--green);">Google Flow is FREE &amp; Ready (No bot active)</span>`;
-        flowLast.innerHTML = `Last used by: <strong>${lock.released_by || "None"}</strong><br/>Released: ${fmtTime(lock.released_at)}`;
+        flowLast.innerHTML = `Last used by: <strong>${lock.released_by || "None"}</strong><br/>Released: ${fmtTime(lock.released_at)} | Pending: ${waiting.length}`;
       }
 
       logBody.innerHTML = logs.length ? logs.map(c => {

@@ -78,7 +78,9 @@ def _put_lock(repo: str, token: str, data: dict, sha: str | None, message: str) 
         raise
 
 
-def acquire_lock(repo: str, token: str, bot: str, ttl_minutes: int = 20, wait_minutes: int = 90) -> None:
+def acquire_lock(
+    repo: str, token: str, bot: str, ttl_minutes: int = 20, wait_minutes: int = 90, reason_text: str = "generation"
+) -> None:
     """Wait until any active lease AND cooldown_until expire, then atomically acquire."""
     deadline = _utcnow() + timedelta(minutes=wait_minutes)
     while _utcnow() < deadline:
@@ -92,17 +94,29 @@ def acquire_lock(repo: str, token: str, bot: str, ttl_minutes: int = 20, wait_mi
         )
 
         if not active_busy and not cooldown_busy:
+            waiting = [w for w in (current or {}).get("waiting", []) if (w.get("bot") if isinstance(w, dict) else w) != bot]
             lease = {
                 "owner": bot,
+                "reason": reason_text,
                 "acquired_at": _iso(now),
                 "expires_at": _iso(now + timedelta(minutes=ttl_minutes)),
                 "cooldown_until": None,
+                "waiting": waiting,
             }
-            if _put_lock(repo, token, lease, sha, f"lock: acquire by {bot}"):
-                print(f"[gflow-lock] Acquired by {bot} (TTL {ttl_minutes}m)")
+            if _put_lock(repo, token, lease, sha, f"lock: acquire by {bot} ({reason_text})"):
+                print(f"[gflow-lock] Acquired by {bot} ({reason_text}, TTL {ttl_minutes}m)")
                 return
             time.sleep(2)
             continue
+
+        # Register this bot in lock.json's waiting queue so the dashboard shows pending bots
+        existing_waiting = [
+            (w.get("bot") if isinstance(w, dict) else w) for w in (current or {}).get("waiting", [])
+        ]
+        if current is not None and bot not in existing_waiting:
+            updated = dict(current)
+            updated["waiting"] = [*current.get("waiting", []), {"bot": bot, "reason": reason_text, "since": _iso(now)}]
+            _put_lock(repo, token, updated, sha, f"lock: {bot} waiting ({reason_text})")
 
         reason = (
             f"held by {current.get('owner')} until {current.get('expires_at')}"
@@ -121,11 +135,13 @@ def release_lock(repo: str, token: str, bot: str, cooldown_minutes: int = 5) -> 
     now = _utcnow()
     cd_until = _iso(now + timedelta(minutes=cooldown_minutes)) if cooldown_minutes > 0 else None
     if current and current.get("owner") == bot and sha:
+        waiting = [w for w in current.get("waiting", []) if (w.get("bot") if isinstance(w, dict) else w) != bot]
         cleared = {
             "owner": None,
             "released_by": bot,
             "released_at": _iso(now),
             "cooldown_until": cd_until,
+            "waiting": waiting,
         }
         _put_lock(repo, token, cleared, sha, f"lock: release by {bot} (cooldown {cooldown_minutes}m)")
         print(f"[gflow-lock] Released by {bot} (cooldown {cooldown_minutes}m)")
@@ -151,6 +167,7 @@ def main() -> None:
     parser.add_argument("action", choices=["acquire", "release", "cooldown", "status"])
     parser.add_argument("--repo", default=os.environ.get("GFLOW_HUB_REPO", ""), help="owner/private-hub-repo")
     parser.add_argument("--bot", default="endless-tape", help="Bot identifier")
+    parser.add_argument("--reason", default="image/video generation", help="Why Google Flow is needed")
     parser.add_argument("--ttl-minutes", type=int, default=20)
     parser.add_argument("--wait-minutes", type=int, default=90)
     parser.add_argument("--cooldown-minutes", type=int, default=5, help="Cooldown after release (or backoff minutes)")
@@ -161,7 +178,7 @@ def main() -> None:
         raise SystemExit("GFLOW_HUB_REPO and GFLOW_HUB_TOKEN (or GH_TOKEN) are required")
 
     if args.action == "acquire":
-        acquire_lock(args.repo, token, args.bot, args.ttl_minutes, args.wait_minutes)
+        acquire_lock(args.repo, token, args.bot, args.ttl_minutes, args.wait_minutes, args.reason)
     elif args.action == "release":
         release_lock(args.repo, token, args.bot, args.cooldown_minutes)
     elif args.action == "cooldown":
