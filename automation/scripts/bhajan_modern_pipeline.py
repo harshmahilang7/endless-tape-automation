@@ -956,7 +956,8 @@ def main() -> None:
         except Exception:
             enc = "libx264"
 
-    out_mp4 = Path(args.out_mp4) if args.out_mp4 else (work_dir / "jai_hanuman_modern_2k.mp4")
+    title_slug = re.sub(r"[^a-z0-9]+", "_", str(song_meta.get("title", "modern_bhajan")).lower()).strip("_")[:48] or "modern_bhajan"
+    out_mp4 = Path(args.out_mp4) if args.out_mp4 else (work_dir / f"{title_slug}_2k.mp4")
     build_modern_video(
         scenes_manifest=manifest,
         audio_path=wav_path,

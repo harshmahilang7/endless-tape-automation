@@ -1,6 +1,8 @@
 name: Modern Hinglish 2K + 8H Bhajan Autopilot
 
 on:
+  schedule:
+    - cron: '30 1 * * *' # 7:00 AM IST daily (first in multi-bot sequence; before filmstock 05:00 UTC)
   push:
     paths:
       - 'automation/assets/modern_bhajan/song.wav'
@@ -56,40 +58,45 @@ jobs:
           playwright install --with-deps chromium || playwright install chromium
 
       - name: Restore gflow session
-        if: env.GFLOW_ENC_KEY != ''
         env:
           GH_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN || secrets.GITHUB_TOKEN }}
           GFLOW_ENC_KEY: ${{ secrets.GFLOW_ENC_KEY }}
           GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
         run: |
+          if [ -z "$GFLOW_ENC_KEY" ]; then
+            echo "[gflow] GFLOW_ENC_KEY empty; skipping session restore"
+            exit 0
+          fi
           REPO_ARG=""
           if [ -n "$GFLOW_HUB_REPO" ]; then REPO_ARG="--repo $GFLOW_HUB_REPO"; fi
-          gh release download gflow-session $REPO_ARG -p "gflow_linux.tgz.enc" -D /tmp || true
-          if [ -f /tmp/gflow_linux.tgz.enc ]; then
-            mkdir -p "$HOME/.local/share/gflow-cli"
-            openssl enc -aes-256-cbc -d -pbkdf2 -in /tmp/gflow_linux.tgz.enc -out /tmp/gflow_linux.tgz -pass env:GFLOW_ENC_KEY
-            tar -xzf /tmp/gflow_linux.tgz -C "$HOME/.local/share/gflow-cli"
-          fi
+          gh release download gflow-session $REPO_ARG -p "gflow_linux.tgz.enc" -D /tmp
+          mkdir -p "$HOME/.local/share/gflow-cli"
+          openssl enc -aes-256-cbc -d -pbkdf2 -in /tmp/gflow_linux.tgz.enc -out /tmp/gflow_linux.tgz -pass env:GFLOW_ENC_KEY
+          tar -xzf /tmp/gflow_linux.tgz -C "$HOME/.local/share/gflow-cli"
 
       - name: Restore Colab CLI session (from colab-hub)
-        if: env.COLAB_ENC_KEY != ''
         env:
           GH_TOKEN: ${{ secrets.COLAB_HUB_TOKEN || secrets.GFLOW_HUB_TOKEN || secrets.GITHUB_TOKEN }}
           COLAB_ENC_KEY: ${{ secrets.COLAB_ENC_KEY }}
           COLAB_HUB_REPO: ${{ vars.COLAB_HUB_REPO || 'harshmahilang7/colab-hub' }}
         run: |
-          gh release download colab-session --repo "$COLAB_HUB_REPO" -p "colab_token.json.enc" -D /tmp || true
-          if [ -f /tmp/colab_token.json.enc ]; then
-            openssl enc -aes-256-cbc -d -pbkdf2 -in /tmp/colab_token.json.enc -out /tmp/colab_token.json -pass env:COLAB_ENC_KEY
-            chmod 600 /tmp/colab_token.json
-            mkdir -p "$HOME/.config/colab-cli"
-            cp /tmp/colab_token.json "$HOME/.config/colab-cli/token.json"
-            chmod 600 "$HOME/.config/colab-cli/token.json"
-            echo "COLAB_SESSION_READY=true" >> "$GITHUB_ENV"
+          if [ -z "$COLAB_ENC_KEY" ]; then
+            echo "[colab-hub] COLAB_ENC_KEY secret not set; Colab disabled"
+            exit 0
           fi
+          if ! gh release download colab-session --repo "$COLAB_HUB_REPO" -p "colab_token.json.enc" -D /tmp; then
+            echo "::warning::Could not download colab-session from $COLAB_HUB_REPO. Add $COLAB_HUB_REPO access to GFLOW_HUB_TOKEN PAT or set COLAB_HUB_TOKEN secret."
+            exit 0
+          fi
+          openssl enc -aes-256-cbc -d -pbkdf2 -in /tmp/colab_token.json.enc -out /tmp/colab_token.json -pass env:COLAB_ENC_KEY
+          chmod 600 /tmp/colab_token.json
+          mkdir -p "$HOME/.config/colab-cli"
+          cp /tmp/colab_token.json "$HOME/.config/colab-cli/token.json"
+          chmod 600 "$HOME/.config/colab-cli/token.json"
+          echo "COLAB_SESSION_READY=true" >> "$GITHUB_ENV"
 
       - name: Generate new song & Whisper sync via remote Colab T4 (when enabled)
-        if: github.event.inputs.use_colab == 'true' && env.COLAB_SESSION_READY == 'true'
+        if: (github.event.inputs.use_colab == 'true' || github.event_name == 'schedule') && env.COLAB_SESSION_READY == 'true'
         env:
           GH_TOKEN: ${{ secrets.COLAB_HUB_TOKEN || secrets.GFLOW_HUB_TOKEN }}
           GFLOW_HUB_TOKEN: ${{ secrets.COLAB_HUB_TOKEN || secrets.GFLOW_HUB_TOKEN }}
@@ -99,7 +106,7 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
         run: |
-          WDIR="${{ github.event.inputs.work_dir }}"
+          WDIR="${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}"
           python automation/scripts/gflow_lock.py acquire --bot endless-bhajan --reason "colab-song-gen" --ttl-minutes 15 --wait-minutes 60 || true
           trap 'python automation/scripts/gflow_lock.py release --bot endless-bhajan --cooldown-minutes 2 || true' EXIT
           python -u automation/scripts/colab_remote_song.py --work-dir "$WDIR" --deity "${{ github.event.inputs.deity }}"
@@ -108,38 +115,41 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          WDIR="${{ github.event.inputs.work_dir }}"
+          WDIR="${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}"
           mkdir -p "$WDIR"
           if [ ! -f "$WDIR/song.wav" ]; then
             gh release download modern-bhajan-seed --repo "${{ github.repository }}" -D "$WDIR" --clobber || true
           fi
 
       - name: Acquire sequential Google Flow lock (multi-bot safe)
-        if: env.GFLOW_HUB_TOKEN != ''
         env:
           GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
           GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
         run: |
-          python automation/scripts/gflow_lock.py acquire --bot endless-bhajan --reason "modern-bhajan-visuals" --ttl-minutes 15 --wait-minutes 90
+          if [ -n "$GFLOW_HUB_TOKEN" ]; then
+            python automation/scripts/gflow_lock.py acquire --bot endless-bhajan --reason "modern-bhajan-visuals" --ttl-minutes 15 --wait-minutes 90
+          fi
 
       - name: Stage 1 - Sync Lyrics & Generate Visuals (gflow-hub protected)
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
         run: |
-          WDIR="${{ github.event.inputs.work_dir }}"
-          PROF="${{ github.event.inputs.profile }}"
+          WDIR="${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}"
+          PROF="${{ github.event.inputs.profile || 'endless-tape' }}"
           EXTRA_ARGS="--auto-groq"
           if [ -n "${{ github.event.inputs.deity }}" ]; then EXTRA_ARGS="$EXTRA_ARGS --deity '${{ github.event.inputs.deity }}'"; fi
           eval python -u automation/scripts/bhajan_modern_pipeline.py --work-dir "$WDIR" --profile "$PROF" --stage motion $EXTRA_ARGS
 
       - name: Release Google Flow lock immediately after gflow step (5m cooldown)
-        if: always() && env.GFLOW_HUB_TOKEN != ''
+        if: always()
         env:
           GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
           GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
         run: |
-          python automation/scripts/gflow_lock.py release --bot endless-bhajan --cooldown-minutes 5
+          if [ -n "$GFLOW_HUB_TOKEN" ]; then
+            python automation/scripts/gflow_lock.py release --bot endless-bhajan --cooldown-minutes 5
+          fi
 
       - name: Stage 2 - Sequential 2K Render, 8H Stream, 9:16 Reel & YouTube Upload
         env:
@@ -149,11 +159,13 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: |
-          WDIR="${{ github.event.inputs.work_dir }}"
-          PROF="${{ github.event.inputs.profile }}"
+          WDIR="${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}"
+          PROF="${{ github.event.inputs.profile || 'endless-tape' }}"
+          BUILD_8H="${{ github.event.inputs.build_8h || 'true' }}"
+          DO_UPLOAD="${{ github.event.inputs.upload || 'true' }}"
           R_ARGS="--stage render --build-reel"
-          if [ "${{ github.event.inputs.build_8h }}" = "true" ]; then R_ARGS="$R_ARGS --build-8h"; fi
-          if [ "${{ github.event.inputs.upload }}" = "true" ]; then R_ARGS="$R_ARGS --upload"; fi
+          if [ "$BUILD_8H" = "true" ]; then R_ARGS="$R_ARGS --build-8h"; fi
+          if [ "$DO_UPLOAD" = "true" ]; then R_ARGS="$R_ARGS --upload"; fi
           python -u automation/scripts/bhajan_modern_pipeline.py --work-dir "$WDIR" --profile "$PROF" --encoder libx264 $R_ARGS
 
       - name: Upload community kit & thumbnails artifact
@@ -162,9 +174,9 @@ jobs:
         with:
           name: bhajan-release-kit
           path: |
-            ${{ github.event.inputs.work_dir }}/community_post.txt
-            ${{ github.event.inputs.work_dir }}/community_post_kit.json
-            ${{ github.event.inputs.work_dir }}/ab_variants.json
-            ${{ github.event.inputs.work_dir }}/ab_variants_8h.json
-            ${{ github.event.inputs.work_dir }}/upload_state.json
-            ${{ github.event.inputs.work_dir }}/thumbnail*.jpg
+            ${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}/community_post.txt
+            ${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}/community_post_kit.json
+            ${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}/ab_variants.json
+            ${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}/ab_variants_8h.json
+            ${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}/upload_state.json
+            ${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}/thumbnail*.jpg

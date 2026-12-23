@@ -2,7 +2,7 @@ name: Stories of God Autopilot
 
 on:
   schedule:
-    - cron: '0 5 * * *' # 10:30 AM IST daily
+    - cron: '30 7 * * *' # 1:00 PM IST daily (staggered 2.5h after filmstock & 4h before systemupdate-bot)
   workflow_dispatch:
     inputs:
       mode:
