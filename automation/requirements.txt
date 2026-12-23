@@ -10,3 +10,4 @@ opencv-python-headless>=4.10.0
 gflow-cli>=0.120.0
 playwright>=1.48.0
 faster-whisper>=1.1.0
+google-colab-cli>=0.8.1

@@ -22,6 +22,10 @@ on:
         description: 'Build 8-hour 2K stream + schedule +96h upload'
         required: false
         default: 'true'
+      use_colab:
+        description: 'Generate new audio via headless Colab T4 CLI if song.wav missing (true/false)'
+        required: false
+        default: 'false'
       upload:
         description: 'Upload Single (+48h) and 8H (+96h) to YouTube'
         required: false
@@ -66,6 +70,39 @@ jobs:
             openssl enc -aes-256-cbc -d -pbkdf2 -in /tmp/gflow_linux.tgz.enc -out /tmp/gflow_linux.tgz -pass env:GFLOW_ENC_KEY
             tar -xzf /tmp/gflow_linux.tgz -C "$HOME/.local/share/gflow-cli"
           fi
+
+      - name: Restore Colab CLI session (from colab-hub)
+        if: env.COLAB_ENC_KEY != ''
+        env:
+          GH_TOKEN: ${{ secrets.COLAB_HUB_TOKEN || secrets.GFLOW_HUB_TOKEN || secrets.GITHUB_TOKEN }}
+          COLAB_ENC_KEY: ${{ secrets.COLAB_ENC_KEY }}
+          COLAB_HUB_REPO: ${{ vars.COLAB_HUB_REPO || 'harshmahilang7/colab-hub' }}
+        run: |
+          gh release download colab-session --repo "$COLAB_HUB_REPO" -p "colab_token.json.enc" -D /tmp || true
+          if [ -f /tmp/colab_token.json.enc ]; then
+            openssl enc -aes-256-cbc -d -pbkdf2 -in /tmp/colab_token.json.enc -out /tmp/colab_token.json -pass env:COLAB_ENC_KEY
+            chmod 600 /tmp/colab_token.json
+            mkdir -p "$HOME/.config/colab-cli"
+            cp /tmp/colab_token.json "$HOME/.config/colab-cli/token.json"
+            chmod 600 "$HOME/.config/colab-cli/token.json"
+            echo "COLAB_SESSION_READY=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Generate new song & Whisper sync via remote Colab T4 (when enabled)
+        if: github.event.inputs.use_colab == 'true' && env.COLAB_SESSION_READY == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.COLAB_HUB_TOKEN || secrets.GFLOW_HUB_TOKEN }}
+          GFLOW_HUB_TOKEN: ${{ secrets.COLAB_HUB_TOKEN || secrets.GFLOW_HUB_TOKEN }}
+          GFLOW_HUB_REPO: ${{ vars.COLAB_HUB_REPO || 'harshmahilang7/colab-hub' }}
+          GOOGLE_APPLICATION_CREDENTIALS: /tmp/colab_token.json
+          PYTHON_KEYRING_BACKEND: keyring.backends.null.Keyring
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+        run: |
+          WDIR="${{ github.event.inputs.work_dir }}"
+          python automation/scripts/gflow_lock.py acquire --bot endless-bhajan --reason "colab-song-gen" --ttl-minutes 15 --wait-minutes 60 || true
+          trap 'python automation/scripts/gflow_lock.py release --bot endless-bhajan --cooldown-minutes 2 || true' EXIT
+          python -u automation/scripts/colab_remote_song.py --work-dir "$WDIR" --deity "${{ github.event.inputs.deity }}"
 
       - name: Stage song seed audio if not present in work_dir
         env:
