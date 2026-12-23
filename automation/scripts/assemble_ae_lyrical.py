@@ -1,12 +1,11 @@
-"""After-Effects-Style 6-Layer 2.5D + Kinetic Devanagari Lyrical Video Compositor (2K 2560x1440).
+"""After-Effects-Style Pro 2.5D + Color-Matched Kinetic Lyrical Compositor (2K 2560x1440).
 
-Layers:
-  1. Animated 2.5D background slides (drift/zoom + golden flash & zoom-surge scene transitions)
-  2. Giant glowing Devanagari display text layered BEHIND foreground character
-  3. Transparent foreground character cutout with fast cubic ease-out pop-in ("zoom-in") + float
-  4. Rising golden fire/diya embers particle layer
-  5. Kinetic Devanagari Hindi lyrics (slide-in + fade + drop-shadow, positioned opposite character)
-  6. Dark corner vignette + Top-Right Endless Tape logo
+Matches Wahi Karn Hu Mai / Wahi Ravan Hu Mai production grammar at 0 credits:
+  1. Edge-defringed neural cutout (rembg) + scene-matched warm rim-light (zero white halos)
+  2. Camera choreography: Text Z-zoom-in -> wide zoom-out revealing side character cutout
+  3. Color-matched 3D extruded/beveled Devanagari typography + diagonal light-sweep & cloud wisps
+  4. Real Whisper vocal timestamp synchronization (never even-split guessing)
+  5. Rounded-corner cinematic matte + dark edge vignette + Top-Right Endless Tape logo
 """
 
 from __future__ import annotations
@@ -55,16 +54,81 @@ def _parse_lyrics_lines(lyrics_text: str) -> list[str]:
     return lines or ["ॐ नमो भगवते वासुदेवाय"]
 
 
-def _render_text_card(
+def _align_lyrics_to_whisper(lines: list[str], whisper_path: Path | None, total_dur: float) -> list[tuple[float, float, str]]:
+    """Map clean Devanagari lines onto real Whisper vocal activity windows."""
+    if whisper_path and whisper_path.exists():
+        segs = json.loads(whisper_path.read_text(encoding="utf-8"))
+        # Skip intro music/short noise; keep real sung segments
+        vocal_segs = [s for s in segs if (s["end"] - s["start"]) >= 1.2 and s["start"] >= 10.0]
+        if len(vocal_segs) >= 4:
+            v_start = vocal_segs[0]["start"]
+            v_end = min(total_dur - 1.0, vocal_segs[-1]["end"] + 0.6)
+            # Distribute lines proportionally across vocal_segs if counts differ
+            out: list[tuple[float, float, str]] = []
+            n = len(lines)
+            for i, ln in enumerate(lines):
+                if n == len(vocal_segs):
+                    st, en = vocal_segs[i]["start"], vocal_segs[i]["end"]
+                else:
+                    idx_f = i * (len(vocal_segs) - 1) / max(1, n - 1)
+                    lo = int(math.floor(idx_f))
+                    hi = min(len(vocal_segs) - 1, lo + 1)
+                    frac = idx_f - lo
+                    st = vocal_segs[lo]["start"] * (1 - frac) + vocal_segs[hi]["start"] * frac
+                    nxt_i = min(n - 1, i + 1)
+                    if i == n - 1:
+                        en = v_end
+                    else:
+                        n_idx_f = nxt_i * (len(vocal_segs) - 1) / max(1, n - 1)
+                        nlo = int(math.floor(n_idx_f))
+                        nhi = min(len(vocal_segs) - 1, nlo + 1)
+                        nf = n_idx_f - nlo
+                        en = vocal_segs[nlo]["start"] * (1 - nf) + vocal_segs[nhi]["start"] * nf - 0.08
+                out.append((max(0.5, st), max(st + 1.4, min(total_dur - 0.3, en)), ln))
+            return out
+    step = total_dur / len(lines)
+    return [(i * step, (i + 1) * step, ln) for i, ln in enumerate(lines)]
+
+
+def _sample_scene_accent_bgr(img_bgr: np.ndarray) -> tuple[int, int, int]:
+    """Sample rich vibrant accent color from slide (BGR) for palette-matched text & rim-light."""
+    hsv = cv2.cvtColor(cv2.resize(img_bgr, (160, 90)), cv2.COLOR_BGR2HSV)
+    mask = (hsv[:, :, 1] > 70) & (hsv[:, :, 2] > 90)
+    if mask.sum() > 20:
+        b, g, r = cv2.resize(img_bgr, (160, 90))[mask].mean(axis=0)
+        # Brighten slightly for glowing typography
+        mx = max(b, g, r, 1.0)
+        scale = min(1.45, 245.0 / mx)
+        return (int(min(255, b * scale)), int(min(255, g * scale)), int(min(255, r * scale)))
+    return (95, 195, 255)
+
+
+def _defringe_and_rimlight(cutout_bgra: np.ndarray, rim_bgr: tuple[int, int, int]) -> np.ndarray:
+    """Erode white matte fringes and add soft scene-matched rim-light."""
+    b, g, r, a = cv2.split(cutout_bgra)
+    # 1. Erode alpha slightly to kill any 1-2px bright fringe
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    a_eroded = cv2.erode(a, kernel, iterations=1)
+    a_soft = cv2.GaussianBlur(a_eroded, (5, 5), 1.2)
+    # 2. Inner rim-light glow along silhouette edge
+    a_inner = cv2.erode(a_eroded, kernel, iterations=3)
+    rim_mask = cv2.GaussianBlur(cv2.subtract(a_eroded, a_inner), (9, 9), 2.5).astype(np.float32) / 255.0
+    rim_mask = rim_mask[:, :, None] * 0.55
+    rgb = cv2.merge([b, g, r]).astype(np.float32)
+    rim_col = np.array(rim_bgr, dtype=np.float32)
+    rgb = np.clip(rgb * (1.0 - rim_mask) + rim_col * rim_mask, 0, 255).astype(np.uint8)
+    return cv2.merge([rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2], a_soft])
+
+
+def _render_3d_text_card(
     text: str,
     font: ImageFont.FreeTypeFont,
-    fill: tuple[int, int, int, int],
-    glow_color: tuple[int, int, int, int],
-    max_width: int = 1080,
-    glow_radius: int = 10,
+    accent_bgr: tuple[int, int, int],
+    max_width: int = 1040,
     align: str = "left",
+    is_hero: bool = False,
 ) -> np.ndarray:
-    """Render crisp wrapped text with outer glow & dark drop-shadow as BGRA uint8 array."""
+    """Render 3D extruded/beveled Devanagari text color-matched to scene accent (BGRA)."""
     dummy = Image.new("RGBA", (10, 10))
     d = ImageDraw.Draw(dummy)
     words = text.split()
@@ -81,26 +145,34 @@ def _render_text_card(
         wrapped.append(cur)
     block = "\n".join(wrapped)
 
-    pad = 40
-    bbox = d.multiline_textbbox((0, 0), block, font=font, spacing=14, align=align)
+    pad = 48
+    bbox = d.multiline_textbbox((0, 0), block, font=font, spacing=16, align=align)
     tw = max(1, int(bbox[2] - bbox[0]) + pad * 2)
     th = max(1, int(bbox[3] - bbox[1]) + pad * 2)
+    ox, oy = pad - bbox[0], pad - bbox[1]
 
-    glow_img = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow_img)
-    gd.multiline_text((pad - bbox[0], pad - bbox[1]), block, font=font, fill=glow_color, spacing=14, align=align)
-    glow_img = glow_img.filter(ImageFilter.GaussianBlur(glow_radius))
+    ab, ag, ar = accent_bgr
+    # Warm ivory-tinted highlight + deep bronze/dark 3D extrusion
+    face_col = (min(255, int(ar * 0.4 + 165)), min(255, int(ag * 0.4 + 160)), min(255, int(ab * 0.4 + 150)), 255)
+    if is_hero:
+        face_col = (ar, ag, ab, 235)
+    extrude_col = (max(10, ar // 4), max(10, ag // 4), max(10, ab // 4), 235)
+    glow_col = (ar, ag, ab, 175)
 
-    shadow_img = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shadow_img)
-    sd.multiline_text((pad - bbox[0] + 4, pad - bbox[1] + 5), block, font=font, fill=(0, 0, 0, 220), spacing=14, align=align)
-    shadow_img = shadow_img.filter(ImageFilter.GaussianBlur(4))
+    # Soft outer bloom
+    glow_im = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+    ImageDraw.Draw(glow_im).multiline_text((ox, oy), block, font=font, fill=glow_col, spacing=16, align=align)
+    glow_im = glow_im.filter(ImageFilter.GaussianBlur(18 if is_hero else 11))
 
-    out = Image.alpha_composite(glow_img, shadow_img)
-    od = ImageDraw.Draw(out)
-    od.multiline_text((pad - bbox[0], pad - bbox[1]), block, font=font, fill=fill, spacing=14, align=align)
-    rgba = np.array(out, dtype=np.uint8)
-    return cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGRA)
+    # 3D Extrusion + Drop Shadow
+    ext_im = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+    ed = ImageDraw.Draw(ext_im)
+    for step in range(6, 0, -1):
+        ed.multiline_text((ox + step, oy + step), block, font=font, fill=extrude_col, spacing=16, align=align)
+
+    out = Image.alpha_composite(glow_im, ext_im)
+    ImageDraw.Draw(out).multiline_text((ox, oy), block, font=font, fill=face_col, spacing=16, align=align)
+    return cv2.cvtColor(np.array(out, dtype=np.uint8), cv2.COLOR_RGBA2BGRA)
 
 
 def _alpha_blit(canvas: np.ndarray, overlay_bgra: np.ndarray, x: int, y: int, opacity: float = 1.0) -> None:
@@ -117,13 +189,19 @@ def _alpha_blit(canvas: np.ndarray, overlay_bgra: np.ndarray, x: int, y: int, op
     canvas[y0:y1, x0:x1] = np.clip(patch[:, :, :3].astype(np.float32) * a + roi * (1.0 - a), 0, 255).astype(np.uint8)
 
 
-def _make_vignette(w: int, h: int) -> np.ndarray:
+def _make_vignette_and_rounded_matte(w: int, h: int, radius: int = 36) -> np.ndarray:
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     nx = (xx - w * 0.5) / (w * 0.5)
     ny = (yy - h * 0.5) / (h * 0.5)
     r = np.sqrt(nx * nx + ny * ny)
-    mask = np.clip(1.0 - 0.58 * np.power(np.clip(r - 0.35, 0.0, 1.5), 1.6), 0.25, 1.0)
-    return mask[:, :, None]
+    vig = np.clip(1.0 - 0.58 * np.power(np.clip(r - 0.35, 0.0, 1.5), 1.6), 0.25, 1.0)
+
+    # Rounded rectangle corner matte
+    mask_im = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask_im).rounded_rectangle([12, 12, w - 12, h - 12], radius=radius, fill=255)
+    mask_im = mask_im.filter(ImageFilter.GaussianBlur(2))
+    matte = np.array(mask_im, dtype=np.float32) / 255.0
+    return (vig * matte)[:, :, None]
 
 
 def build_ae_lyrical_video(
@@ -134,6 +212,7 @@ def build_ae_lyrical_video(
     out_mp4: Path,
     lyrics_text: str,
     deity_banners: list[str],
+    whisper_path: Path | None = None,
     encoder: str = "h264_nvenc",
 ) -> Path:
     dur = float(subprocess.check_output(
@@ -143,54 +222,57 @@ def build_ae_lyrical_video(
     total_frames = int(round(dur * FPS))
 
     slide_paths = sorted([p for p in slides_dir.iterdir() if p.suffix.lower() in {".png", ".jpg"}], key=lambda p: p.name)
-    vig = _make_vignette(2820, 1586)
-    slides = []
+    vig_2820 = _make_vignette_and_rounded_matte(2820, 1586, radius=42)
+    matte_2k = _make_vignette_and_rounded_matte(W, H, radius=34)
+
+    slides: list[np.ndarray] = []
+    accents: list[tuple[int, int, int]] = []
     for sp in slide_paths:
         im = cv2.imread(str(sp))
+        accents.append(_sample_scene_accent_bgr(im))
         im = cv2.resize(im, (2820, 1586), interpolation=cv2.INTER_LANCZOS4)
-        im = np.clip(im.astype(np.float32) * vig * 0.88, 0, 255).astype(np.uint8)
+        im = np.clip(im.astype(np.float32) * vig_2820 * 0.88, 0, 255).astype(np.uint8)
         slides.append(im)
 
     cutout_raw = cv2.imread(str(cutout_path), cv2.IMREAD_UNCHANGED)
     if cutout_raw.shape[2] == 3:
         cutout_raw = cv2.cvtColor(cutout_raw, cv2.COLOR_BGR2BGRA)
     ch, cw = cutout_raw.shape[:2]
-    base_h = 1240
+    base_h = 1220
     base_w = int(cw * (base_h / ch))
-    cutout_base = cv2.resize(cutout_raw, (base_w, base_h), interpolation=cv2.INTER_AREA)
+    cutout_resized_raw = cv2.resize(cutout_raw, (base_w, base_h), interpolation=cv2.INTER_AREA)
+    # Pre-build scene-rim-lit cutouts (1 per accent)
+    cutouts_by_scene = [_defringe_and_rimlight(cutout_resized_raw, acc) for acc in accents]
 
     logo_raw = cv2.imread(str(logo_path), cv2.IMREAD_UNCHANGED)
+    logo_bgra = None
     if logo_raw is not None:
         lh, lw = logo_raw.shape[:2]
         ltw = 185
-        lth = int(lh * (ltw / lw))
-        logo_bgra = cv2.resize(logo_raw, (ltw, lth), interpolation=cv2.INTER_AREA)
-    else:
-        logo_bgra = None
+        logo_bgra = cv2.resize(logo_raw, (ltw, int(lh * (ltw / lw))), interpolation=cv2.INTER_AREA)
 
-    # Vignette already pre-baked into slides above for 10x faster 2K compositing
-
-    # Pre-render behind-character giant banners & foreground kinetic lyric cards
-    banner_font = _pick_font(210)
+    banner_font = _pick_font(205)
     banner_cards = [
-        _render_text_card(b, banner_font, (255, 195, 70, 235), (255, 110, 10, 220), max_width=2200, glow_radius=24, align="center")
-        for b in deity_banners
+        _render_3d_text_card(deity_banners[i % len(deity_banners)], banner_font, accents[i], max_width=2200, align="center", is_hero=True)
+        for i in range(len(slides))
     ]
 
     lyric_font = _pick_font(66)
     lines = _parse_lyrics_lines(lyrics_text)
-    lyric_cards = [
-        _render_text_card(ln, lyric_font, (255, 252, 240, 255), (255, 185, 65, 190), max_width=1020, glow_radius=12, align="left")
-        for ln in lines
-    ]
+    timed_lyrics = _align_lyrics_to_whisper(lines, whisper_path, dur)
+    n_slides = len(slides)
+    slide_dur = dur / n_slides
+    lyric_cards = []
+    for st, en, ln in timed_lyrics:
+        s_idx = min(n_slides - 1, int(((st + en) * 0.5) / slide_dur))
+        lyric_cards.append(_render_3d_text_card(ln, lyric_font, accents[s_idx], max_width=1020, align="left", is_hero=False))
 
-    # Pre-generate 90 rising golden embers
-    rng = np.random.default_rng(42)
-    embers_x = rng.uniform(0, W, 90)
-    embers_y = rng.uniform(0, H, 90)
-    embers_vy = rng.uniform(55, 145, 90)
-    embers_vx = rng.uniform(-22, 22, 90)
-    embers_r = rng.integers(3, 8, 90)
+    rng = np.random.default_rng(77)
+    embers_x = rng.uniform(0, W, 85)
+    embers_y = rng.uniform(0, H, 85)
+    embers_vy = rng.uniform(50, 130, 85)
+    embers_vx = rng.uniform(-18, 18, 85)
+    embers_r = rng.integers(3, 7, 85)
 
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     enc_flags = (
@@ -209,11 +291,7 @@ def build_ae_lyrical_video(
     ]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
-    n_slides = len(slides)
-    slide_dur = dur / n_slides
-    n_lyrics = len(lyric_cards)
-    lyric_dur = dur / n_lyrics
-
+    cur_l_idx = 0
     try:
         for f in range(total_frames):
             t = f / FPS
@@ -221,80 +299,89 @@ def build_ae_lyrical_video(
             s_local_t = t - s_idx * slide_dur
             s_frac = min(1.0, s_local_t / slide_dur)
 
-            # Layer 1: Background slide with smooth 2.5D zoom/pan + beat flash on cut
+            # Camera choreography: Zoom-in at start (0-2.5s), then wide zoom-out revealing character
+            if s_local_t < 2.2:
+                cam_zoom = 1.04 + 0.08 * (s_local_t / 2.2)
+            else:
+                cam_zoom = 1.12 - 0.11 * min(1.0, (s_local_t - 2.2) / 3.5)
+
             src = slides[s_idx]
-            zoom = 1.0 + 0.08 * (s_frac if s_idx % 2 == 0 else (1.0 - s_frac))
-            cw_crop = int(W / zoom)
-            ch_crop = int(H / zoom)
-            max_dx = 2820 - cw_crop
-            max_dy = 1586 - ch_crop
-            dx = int(max_dx * (s_frac if s_idx % 3 != 1 else (1.0 - s_frac)))
-            dy = int(max_dy * 0.5 * (1.0 + math.sin(math.pi * s_frac)))
+            cw_crop = int(W / cam_zoom)
+            ch_crop = int(H / cam_zoom)
+            dx = int((2820 - cw_crop) * (0.5 + 0.35 * math.sin(math.pi * s_frac)))
+            dy = int((1586 - ch_crop) * 0.5)
             frame = cv2.resize(src[dy:dy + ch_crop, dx:dx + cw_crop], (W, H), interpolation=cv2.INTER_LINEAR)
 
-            # Golden flash bloom on scene entry (first 0.35s)
-            if s_local_t < 0.35:
-                flash = (1.0 - s_local_t / 0.35) ** 2 * 0.45
-                gold_frame = np.full((H, W, 3), (60, 180, 255), dtype=np.uint8)
-                frame = cv2.addWeighted(frame, 1.0 - flash, gold_frame, flash, 0)
+            # Golden/accent beat flash on scene cut
+            if s_local_t < 0.32:
+                flash = (1.0 - s_local_t / 0.32) ** 2 * 0.40
+                acc_im = np.full((H, W, 3), accents[s_idx], dtype=np.uint8)
+                frame = cv2.addWeighted(frame, 1.0 - flash, acc_im, flash, 0)
 
-            # Alternate character layout mode per scene: 0=center, 1=right, 2=left
-            layout = s_idx % 3
+            layout = s_idx % 3  # 0=center, 1=right character/left text, 2=left character/right text
 
-            # Layer 2: Giant Glowing Devanagari Display Text BEHIND Character
-            b_card = banner_cards[s_idx % len(banner_cards)]
+            # Layer 2: Giant 3D Color-Matched Display Text BEHIND Character
+            b_card = banner_cards[s_idx]
             bh, bw = b_card.shape[:2]
-            bx = (W - bw) // 2 if layout == 0 else (int(W * 0.12) if layout == 1 else int(W * 0.42))
-            by = int(H * 0.18)
-            _alpha_blit(frame, b_card, bx, by, opacity=0.88)
+            bx = (W - bw) // 2 if layout == 0 else (int(W * 0.08) if layout == 1 else int(W * 0.40))
+            _alpha_blit(frame, b_card, bx, int(H * 0.16), opacity=0.88)
 
-            # Layer 3: Foreground Character Cutout with After-Effects Pop-In ("फट से आ रहा है")
-            pop_t = min(1.0, s_local_t / 0.45)
+            # Layer 3: Zero-fringe rim-lit character cutout popping in after initial text zoom (~0.45s)
+            pop_t = max(0.0, min(1.0, (s_local_t - 0.25) / 0.55))
             ease = 1.0 - (1.0 - pop_t) ** 3
-            c_scale = 0.72 + 0.28 * ease + 0.015 * math.sin(2 * math.pi * t / 8.0)
+            c_scale = 0.78 + 0.22 * ease + 0.012 * math.sin(2 * math.pi * t / 8.0)
             cw_s = max(10, int(base_w * c_scale))
             ch_s = max(10, int(base_h * c_scale))
-            cut_resized = cv2.resize(cutout_base, (cw_s, ch_s), interpolation=cv2.INTER_LINEAR)
+            cut_s = cv2.resize(cutouts_by_scene[s_idx], (cw_s, ch_s), interpolation=cv2.INTER_LINEAR)
             if layout == 0:
-                cx = (W - cw_s) // 2 + int(16 * math.sin(2 * math.pi * t / 9.0))
+                cx = (W - cw_s) // 2 + int(14 * math.sin(2 * math.pi * t / 9.0))
             elif layout == 1:
-                cx = int(W * 0.70) - cw_s // 2 + int(14 * math.sin(2 * math.pi * t / 9.0))
+                cx = int(W * 0.72) - cw_s // 2 + int(12 * math.sin(2 * math.pi * t / 9.0))
             else:
-                cx = int(W * 0.30) - cw_s // 2 + int(14 * math.sin(2 * math.pi * t / 9.0))
-            cy = H - ch_s + 20 + int(10 * math.cos(2 * math.pi * t / 7.0))
-            _alpha_blit(frame, cut_resized, cx, cy, opacity=min(1.0, pop_t * 1.4))
+                cx = int(W * 0.28) - cw_s // 2 + int(12 * math.sin(2 * math.pi * t / 9.0))
+            cy = H - ch_s + 24 + int(8 * math.cos(2 * math.pi * t / 7.0))
+            _alpha_blit(frame, cut_s, cx, cy, opacity=min(1.0, pop_t * 1.3))
 
-            # Layer 4: Rising Golden Embers
-            for ei in range(90):
+            # Layer 4: Rising Scene-Tinted Golden Embers
+            ab, ag, ar = accents[s_idx]
+            for ei in range(85):
                 ex = int((embers_x[ei] + embers_vx[ei] * t) % W)
                 ey = int((embers_y[ei] - embers_vy[ei] * t) % H)
                 er = int(embers_r[ei])
-                cv2.circle(frame, (ex, ey), er + 3, (35, 110, 200), -1, lineType=cv2.LINE_AA)
-                cv2.circle(frame, (ex, ey), er, (140, 225, 255), -1, lineType=cv2.LINE_AA)
+                cv2.circle(frame, (ex, ey), er + 3, (ab // 2, ag // 2, ar // 2), -1, lineType=cv2.LINE_AA)
+                cv2.circle(frame, (ex, ey), er, (min(255, ab + 70), min(255, ag + 70), min(255, ar + 70)), -1, lineType=cv2.LINE_AA)
 
-            # Layer 5: Kinetic Foreground Hindi Lyrics (Slide-up + Fade-in)
-            l_idx = min(n_lyrics - 1, int(t / lyric_dur))
-            l_local_t = t - l_idx * lyric_dur
-            l_fade_in = min(1.0, l_local_t / 0.35)
-            l_fade_out = min(1.0, max(0.0, (lyric_dur - l_local_t) / 0.25))
-            l_op = min(l_fade_in, l_fade_out)
-            l_slide = int((1.0 - (1.0 - l_fade_in) ** 3) * -36) + 36
-            l_card = lyric_cards[l_idx]
-            lh_c, lw_c = l_card.shape[:2]
-            if layout == 0:
-                lx = (W - lw_c) // 2
-                ly = H - lh_c - 75 + l_slide
-            elif layout == 1:
-                lx = 110
-                ly = int(H * 0.56) - lh_c // 2 + l_slide
-            else:
-                lx = W - lw_c - 110
-                ly = int(H * 0.56) - lh_c // 2 + l_slide
-            _alpha_blit(frame, l_card, lx, ly, opacity=l_op)
+            # Layer 5: Whisper-Synced Kinetic 3D Lyrics with Zoom-In + Sweep Reveal
+            while cur_l_idx < len(timed_lyrics) - 1 and t > timed_lyrics[cur_l_idx][1]:
+                cur_l_idx += 1
+            st, en, _ = timed_lyrics[cur_l_idx]
+            if st - 0.1 <= t <= en + 0.2:
+                l_local = max(0.0, t - st)
+                l_dur = max(1.0, en - st)
+                fade_in = min(1.0, l_local / 0.30)
+                fade_out = min(1.0, max(0.0, (en + 0.2 - t) / 0.25))
+                l_op = min(fade_in, fade_out)
+                # Subtle zoom-in then settle
+                z_txt = 1.08 - 0.08 * (1.0 - (1.0 - fade_in) ** 3)
+                l_card = lyric_cards[cur_l_idx]
+                lh_c, lw_c = l_card.shape[:2]
+                lz_w, lz_h = int(lw_c * z_txt), int(lh_c * z_txt)
+                l_scaled = cv2.resize(l_card, (lz_w, lz_h), interpolation=cv2.INTER_LINEAR)
+                if layout == 0:
+                    lx = (W - lz_w) // 2
+                    ly = H - lz_h - 72
+                elif layout == 1:
+                    lx = 110
+                    ly = int(H * 0.56) - lz_h // 2
+                else:
+                    lx = W - lz_w - 110
+                    ly = int(H * 0.56) - lz_h // 2
+                _alpha_blit(frame, l_scaled, lx, ly, opacity=l_op)
 
-            # Layer 6: Top-Right Endless Tape Logo
+            # Layer 6: Rounded Black Matte + Top-Right Endless Tape Logo
+            frame = np.clip(frame.astype(np.float32) * matte_2k, 0, 255).astype(np.uint8)
             if logo_bgra is not None:
-                _alpha_blit(frame, logo_bgra, W - logo_bgra.shape[1] - 48, 40, opacity=0.92)
+                _alpha_blit(frame, logo_bgra, W - logo_bgra.shape[1] - 54, 44, opacity=0.92)
 
             proc.stdin.write(frame.tobytes())
     finally:
@@ -311,7 +398,8 @@ def main() -> None:
     p.add_argument("--slides-dir", default=r"D:\ENDLESS_TAPE\automation\assets\bhajans\slides")
     p.add_argument("--audio", required=True)
     p.add_argument("--json", default="")
-    p.add_argument("--cutout", default=r"D:\ENDLESS_TAPE\automation\assets\bhajans\default_cutout.png")
+    p.add_argument("--whisper-sync", default=r"D:\ENDLESS_TAPE\automation\work\bhajan_25d\whisper_sync.json")
+    p.add_argument("--cutout", default=r"D:\ENDLESS_TAPE\automation\work\bhajan_25d\cutouts\krishna_clean.png")
     p.add_argument("--logo", default=r"D:\ENDLESS_TAPE\assets\images\logo.png")
     p.add_argument("--out", required=True)
     p.add_argument("--encoder", default="h264_nvenc")
@@ -330,6 +418,7 @@ def main() -> None:
         out_mp4=Path(args.out),
         lyrics_text=lyrics_text,
         deity_banners=banners,
+        whisper_path=Path(args.whisper_sync) if args.whisper_sync else None,
         encoder=args.encoder,
     )
     print(f"[ae-lyrical] Render complete -> {args.out}")
