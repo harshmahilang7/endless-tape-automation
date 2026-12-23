@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T15:25:52.238669+00:00",
+  "generated_at": "2026-12-23T20:51:05.364703+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,116 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 33,
+      "total_count": 42,
       "runs": [
+        {
+          "id": 51435031567,
+          "run_number": 6,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2026-12-23T20:50:03Z",
+          "updated_at": "2026-12-23T20:50:15Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51435031567"
+        },
+        {
+          "id": 51427924758,
+          "run_number": 24,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T20:13:08Z",
+          "updated_at": "2026-12-23T20:14:01Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51427924758"
+        },
+        {
+          "id": 51422498204,
+          "run_number": 23,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T19:45:40Z",
+          "updated_at": "2026-12-23T19:46:26Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51422498204"
+        },
+        {
+          "id": 51418568345,
+          "run_number": 22,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T19:25:58Z",
+          "updated_at": "2026-12-23T19:26:58Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51418568345"
+        },
+        {
+          "id": 51411898769,
+          "run_number": 21,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T18:53:00Z",
+          "updated_at": "2026-12-23T18:53:48Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51411898769"
+        },
+        {
+          "id": 51402183366,
+          "run_number": 20,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T18:05:21Z",
+          "updated_at": "2026-12-23T18:06:09Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51402183366"
+        },
+        {
+          "id": 51402010799,
+          "run_number": 19,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T18:04:33Z",
+          "updated_at": "2026-12-23T18:05:19Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51402010799"
+        },
+        {
+          "id": 51375665931,
+          "run_number": 18,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T15:59:34Z",
+          "updated_at": "2026-12-23T16:02:12Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51375665931"
+        },
+        {
+          "id": 51368475546,
+          "run_number": 17,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T15:25:55Z",
+          "updated_at": "2026-12-23T15:26:40Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51368475546"
+        },
         {
           "id": 51368397080,
           "run_number": 5,
           "name": "Refresh Dashboard Snapshot",
           "event": "schedule",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2026-12-23T15:25:34Z",
-          "updated_at": "2026-12-23T15:25:42Z",
+          "updated_at": "2026-12-23T15:25:57Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51368397080"
         },
         {
@@ -380,8 +479,52 @@
       "repo": "harshmahilang7/systemupdate-bot",
       "model": "nano2 (0 cr) / Flux",
       "fallback": "Cloudflare Flux",
-      "total_count": 144,
+      "total_count": 148,
       "runs": [
+        {
+          "id": 51431854893,
+          "run_number": 148,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T20:33:25Z",
+          "updated_at": "2026-12-23T20:49:23Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51431854893"
+        },
+        {
+          "id": 51421938996,
+          "run_number": 147,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T19:42:52Z",
+          "updated_at": "2026-12-23T19:43:21Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51421938996"
+        },
+        {
+          "id": 51416485622,
+          "run_number": 146,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T19:15:39Z",
+          "updated_at": "2026-12-23T19:15:49Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51416485622"
+        },
+        {
+          "id": 51402307511,
+          "run_number": 145,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T18:05:57Z",
+          "updated_at": "2026-12-23T18:16:37Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51402307511"
+        },
         {
           "id": 51275406513,
           "run_number": 144,
@@ -1437,50 +1580,6 @@
           "created_at": "2026-12-14T00:48:25Z",
           "updated_at": "2026-12-14T00:51:28Z",
           "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49187451115"
-        },
-        {
-          "id": 49094162608,
-          "run_number": 48,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-13T09:42:48Z",
-          "updated_at": "2026-12-13T09:42:53Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49094162608"
-        },
-        {
-          "id": 49090718513,
-          "run_number": 47,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-13T09:06:10Z",
-          "updated_at": "2026-12-13T09:06:15Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49090718513"
-        },
-        {
-          "id": 49087485105,
-          "run_number": 46,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-13T08:31:06Z",
-          "updated_at": "2026-12-13T08:43:11Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49087485105"
-        },
-        {
-          "id": 49079444125,
-          "run_number": 45,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-13T06:59:29Z",
-          "updated_at": "2026-12-13T06:59:35Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49079444125"
         }
       ]
     },
@@ -1867,66 +1966,5 @@
       "message": "init lock.json"
     }
   ],
-  "outputs": [
-    {
-      "bot": "System Update Bot",
-      "title": "Storm-3429 Ivanti credentials breach: what it means and how to respond",
-      "date": "2026-12-23T13:09:48",
-      "url": "https://systemupdate.in/security-news/storm-3429-ivanti-credentials-breach/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "Windows 11 Insider Experimental Preview Build 28120.3816 Released",
-      "date": "2026-12-23T02:33:03",
-      "url": "https://systemupdate.in/windows-updates/windows-11-insider-experimental-preview-build/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Fix Android Update Failed Error 410 on Your Device",
-      "date": "2026-12-22T23:50:21",
-      "url": "https://systemupdate.in/android-updates/fix-android-update-failed-410/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "IOS 27.3.1 Release Date and How to Install the Security Update",
-      "date": "2026-12-22T07:47:49",
-      "url": "https://systemupdate.in/ios-updates/ios-27-3-1-release-date-update/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "Anthropic Claude Opus 5.6 Release: What Windows Users Need to Know",
-      "date": "2026-12-22T04:18:23",
-      "url": "https://systemupdate.in/tech-updates/anthropic-claude-opus-5-6-release/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Fix Microsoft Store Error 0x80131500 on Windows",
-      "date": "2026-12-22T02:08:41",
-      "url": "https://systemupdate.in/windows-updates/fix-microsoft-store-error-0x80131500/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Fix Windows OpenSSH SSH Server Service Error After KB5052093",
-      "date": "2026-12-21T06:06:36",
-      "url": "https://systemupdate.in/windows-updates/fix-windows-openssh-service-error/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Fix Outlook Missing Sender Emails",
-      "date": "2026-12-21T00:58:10",
-      "url": "https://systemupdate.in/windows-updates/outlook-missing-sender-emails/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Fix Windows Update Failed Error 0x800F0922",
-      "date": "2026-12-20T22:02:37",
-      "url": "https://systemupdate.in/windows-updates/fix-windows-update-error-0x800f0922/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "AdvancedMD outage resources",
-      "date": "2026-12-20T06:58:21",
-      "url": "https://systemupdate.in/windows-updates/advancedmd-outage-resources/"
-    }
-  ]
+  "outputs": []
 }
