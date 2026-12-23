@@ -1,0 +1,179 @@
+{
+  "title": "नरसिंह अवतार: अंधकार को जीतते भगवान विष्णु की गाथा",
+  "hook": "क्या आप जानते हैं वह अंधेरी रात जब भगवान विष्णु ने सिंह रूप धारण किया?",
+  "hook_emotion": "shoke",
+  "duration_minutes": 15,
+  "language": "hi",
+  "voice": "hi-IN-MadhurNeural",
+  "thumb_text": "नरसिंह उग्र",
+  "thumb_subtitle": "अंधकार पर विजय",
+  "playlist_name": "Stories of Lord Vishnu",
+  "music_mood": "devotional_flute",
+  "nature_prompt": "sacred fire",
+  "hero_video_prompt": "Calm tripod shot of a dimly lit ancient temple courtyard, incense smoke swirling, soft golden lanterns flickering, cinematic depth, 4K",
+  "chapters": [
+    {
+      "chapter_title": "प्रलय की चेतावनी",
+      "emotion": "curious",
+      "narration": "धर्म की रक्षा के लिए ब्रह्मा ने प्रलय का संकेत दिया। पृथ्वी पर अंधकार छा रहा था, असुरों की शक्ति बढ़ रही थी। दैत्य हिरण्यकशिपु ने अपनी असीम शक्ति से देवताओं को भयभीत किया, और वह अपने अहंकार में डूबा था। इस अंधकार को रोकने के लिए विष्णु ने अपने अगले अवतार की योजना बनाई। वह जानता था कि केवल एक अद्वितीय रूप ही इस दुष्ट को परास्त कर सकता है, जो न केवल शक्ति में बल्कि दैवीय न्याय में भी अटूट हो। इस कहानी की शुरुआत में, ब्रह्मा ने विष्णु से कहा, ‘अब समय आ गया है, तुम्हें वह रूप धारण करना होगा जो अंधकार को जला देगा।’",
+      "image_prompt": "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, warm golden-hour lighting, shallow depth of field, rich temple textures, expressive faces, NO text or watermarks",
+      "shots": [
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, wide establishing shot of a vast twilight sky over a ruined ancient city, warm golden-hour lighting, shallow depth of field, rich stone textures, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, medium shot of sage Brahma speaking to Vishnu in a celestial hall, soft firelight, intricate garment details, expressive faces, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, close-up of Vishnu's contemplative eyes, subtle glow, detailed skin texture, NO text or watermarks"
+      ]
+    },
+    {
+      "chapter_title": "हिरण्यकशिपु का अभिमान",
+      "emotion": "angry",
+      "narration": "हिरण्यकशिपु, दैत्य राजा, अपने अटूट बल और अमरता पर गर्व करता था। वह ब्रह्मा जी के वरदान से न कभी मरता, न कभी झुकता था। उसने अपने शत्रु देवताओं को मारने के लिए कई युद्ध किए, लेकिन सभी असफल रहे। उसका अहंकार इतना बढ़ गया कि उसने स्वयं को सर्वोच्च मान लिया और ब्रह्मा के आशीर्वाद को अपमानित किया। वह अपने दरबार में एक विशाल किले का निर्माण कर, जहाँ वह निरंतर कष्टों को सहन करने वाले भक्तों को मारता था। इस दुष्टता के कारण, ब्रह्मा ने विष्णु को चेतावनी दी कि केवल एक अकल्पनीय रूप ही इस दैत्य को नष्ट कर सकता है। हिरण्यकशिपु की शक्ति और अहंकार के बीच का संघर्ष, इस कथा के मुख्य बिंदु बन जाता है।",
+      "image_prompt": "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, warm golden-hour or firelit lighting, shallow depth of field, rich skin/cloth/mud-hut/temple textures, expressive faces, NO text or watermarks",
+      "shots": [
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, wide establishing shot of Hiranyakashipu's massive fortress atop a hill, firelit lighting, towering walls, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, medium shot of Hiranyakashipu seated on a throne, armor gleaming, angry expression, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, close-up of Hiranyakashipu's clenched fist, veins prominent, fire reflection, NO text or watermarks"
+      ]
+    },
+    {
+      "chapter_title": "प्रभु विष्णु का वचन",
+      "emotion": "relaxed",
+      "narration": "विष्णु ने अपने वचन में कहा, ‘जब अंधकार का अंधकार सबसे गहरा हो, तभी मैं वह रूप धारण करूँगा जो अंधकार को जला देगा।’ यह वचन केवल शब्द नहीं, बल्कि दिव्य शक्ति की घोषणा थी। विष्णु ने अपने चार मुख्य अवतारों को समाप्त कर, एक नया रूप तैयार किया। वह जानता था कि इस रूप को अपनाने के लिए नियमों को तोड़ना पड़ेगा, क्योंकि वह न तो मनुष्य के रूप में, न ही जानवर के रूप में, न ही कोई सामान्य रूप हो सकता है। यह रूप अंधकार को नष्ट करने के लिए निर्मित था, और वह केवल दैत्य की सीमा‑परिधि में ही प्रकट होगा। इस वचन ने ब्रह्मा और सभी देवताओं को आशा दी कि अंधकार अंततः समाप्त होगा।",
+      "image_prompt": "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, warm golden-hour or firelit lighting, shallow depth of field, rich skin/cloth/mud-hut/temple textures, expressive faces, NO text or watermarks",
+      "shots": [
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, wide establishing shot of a celestial council hall with radiant pillars, warm golden light, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, medium shot of Vishnu standing solemnly, hand raised, divine aura, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, close-up of Vishnu's lips as he utters the vow, subtle glow, NO text or watermarks"
+      ]
+    },
+    {
+      "chapter_title": "नरसिंह का जन्म",
+      "emotion": "extremely_excited",
+      "narration": "जब हिरण्यकशिपु ने अपने बेटे प्रह्लाद को विष्णु की भक्ति करने से रोका, तो वह क्रोधित हो गया। प्रह्लाद ने दृढ़ता से शंख वाद्य बजाया, जिससे दैत्य का क्रोध और बढ़ गया। इस क्षण में, विष्णु ने अपनी शक्ति को अभिव्यक्त किया। वह एक अर्धसिंह, अर्धमनुष्य रूप में प्रकट हुए—नरसिंह। उनका शरीर आधा मानव, आधा सिंह, अंधकार को जला देने के लिए तैयार। यह रूप अकल्पनीय शक्ति से भरपूर था, उसकी आँखों में अग्नि जल रही थी, और दहाड़ ने पूरे किले को कंपा दिया। नरसिंह ने अपने पाँव धरते ही, हिरण्यकशिपु की अजेयता टूट गई। इस अद्भुत जन्म ने सभी को आश्चर्य में डाल दिया, क्योंकि यह रूप नियमों की सीमाओं को तोड़ता था।",
+      "image_prompt": "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, warm golden-hour or firelit lighting, shallow depth of field, rich skin/cloth/mud-hut/temple textures, expressive faces, NO text or watermarks",
+      "shots": [
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, wide establishing shot of a stormy night sky over the demon fortress, lightning, firelit ambience, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, medium shot of Narasimha emerging from a pillar, half-man half-lion, fierce eyes, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, close-up of Narasimha's roaring mouth, sharp teeth, flame reflected, NO text or watermarks"
+      ]
+    },
+    {
+      "chapter_title": "हिरण्यकशिपु की अनंत शक्ति का अंत",
+      "emotion": "dark_documentary",
+      "narration": "हिरण्यकशिपु ने सोचा था कि वह किसी भी रूप में नहीं मरेगा—न मनुष्य, न पशु, न दिन, न रात में। लेकिन नरसिंह ने इन सभी शर्तों को तोड़ दिया। वह आधी रात के समय, एक स्तंभ से उत्पन्न हुआ, जो न दिन था न रात। उसके पंजे न मानव थे न पशु, और उसकी दहाड़ ने किले की दीवारों को चीर दिया। इस अकल्पनीय शक्ति ने हिरण्यकशिपु को अभिभूत कर दिया। नरसिंह ने अपने प्राणवायु से दैत्य को ध्वस्त किया, उसकी अस्थियों को जला दिया, और अंधकार को नष्ट कर दिया। इस क्षण में, सभी देवता और मनुष्य आश्चर्य से देखते रहे, क्योंकि उन्होंने देखा कि दैत्य का अभिमान अंततः टूट गया।",
+      "image_prompt": "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, warm golden-hour or firelit lighting, shallow depth of field, rich skin/cloth/mud-hut/temple textures, expressive faces, NO text or watermarks",
+      "shots": [
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, wide establishing shot of the pillar where Narasimha appears, dark storm clouds, firelight, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, medium shot of Narasimha lunging at Hiranyakashipu, claws extended, intense expression, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, close-up of Hiranyakashipu's shocked face as he realizes his doom, sweat droplets, NO text or watermarks"
+      ]
+    },
+    {
+      "chapter_title": "प्रह्लाद की अटूट भक्ति",
+      "emotion": "emotional",
+      "narration": "हिरण्यकशिपु के अत्याचार के बीच, प्रह्लाद ने विष्णु की भक्ति को कभी नहीं छोड़ा। वह हर दिन शंख वाद्य बजाता, भगवान का नाम जपता, और शुद्ध हृदय से प्रार्थना करता। उसके शौर्य और भक्ति ने कई बार दैत्य के क्रोध को शांत किया, परन्तु वह कभी हार नहीं मानता। जब नरसिंह ने दैत्य को मार डाला, तो प्रह्लाद ने शांति से भगवान को धन्यवाद दिया। उसकी भक्ति ने सभी को सिखाया कि सच्ची श्रद्धा अंधकार को भी प्रकाश में बदल देती है। इस अध्याय में हम देखते हैं कि कैसे एक साधु की निष्ठा ने संपूर्ण ब्रह्मांड को बचा लिया।",
+      "image_prompt": "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, warm golden-hour or firelit lighting, shallow depth of field, rich skin/cloth/mud-hut/temple textures, expressive faces, NO text or watermarks",
+      "shots": [
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, wide establishing shot of Prahlada sitting on a stone, sunrise light, serene environment, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, medium shot of Prahlada playing a conch, eyes closed, devotion evident, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, close-up of Prahlada's tearful smile after Narasimha's victory, detailed facial expression, NO text or watermarks"
+      ]
+    },
+    {
+      "chapter_title": "नरसिंह का दैवीय संदेश",
+      "emotion": "celebrating",
+      "narration": "नरसिंह ने दैत्य के पतन के बाद सभी को एक संदेश दिया: ‘अहंकार और अंधकार का विनाश केवल सच्ची भक्ति और न्याय से संभव है।’ वह अपने प्रचंड स्वर में कहा कि जब भी अंधकार गहरा हो, सच्चे भक्तों की शक्ति उसे जला देगी। इस संदेश ने सभी जीवों को प्रेरित किया कि वे अपने भीतर की रोशनी को जगाएँ। नरसिंह ने फिर अपने रूप को छोड़कर विष्णु में समा लिया, और शांति का पुनर्स्थापन हुआ। इस अध्याय में हम देखेंगे कि कैसे दैवीय चेतावनी ने मानवता को नया मार्ग दिखाया।",
+      "image_prompt": "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, warm golden-hour or firelit lighting, shallow depth of field, rich skin/cloth/mud-hut/temple textures, expressive faces, NO text or watermarks",
+      "shots": [
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, wide establishing shot of the battlefield after victory, sunrise, calm atmosphere, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, medium shot of Narasimha speaking to gathered sages, radiant aura, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, close-up of Narasimha's gentle smile as he merges back into Vishnu, NO text or watermarks"
+      ]
+    },
+    {
+      "chapter_title": "भक्तों की नई आशा",
+      "emotion": "relaxed",
+      "narration": "नरसिंह की विजय के बाद, सभी भक्तों के मन में नई आशा का प्रकाश जला। प्रह्लाद ने अपने गाँव में विष्णु के मंदिर का निर्माण किया, जहाँ लोग रोज़ शंख ध्वनि के साथ भक्ति करते। इस मंदिर में वह कथा सुनाते, जिससे नई पीढ़ी को साहस और विश्वास मिलता। हर शाम, आग के चारों ओर लोग एकत्रित होते और नरसिंह की गाथा सुनते, जिससे अंधकार का भय दूर हो जाता। इस अध्याय में हम देखेंगे कि कैसे इस महान घटना ने सामाजिक और आध्यात्मिक पुनर्जागरण को जन्म दिया।",
+      "image_prompt": "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, warm golden-hour or firelit lighting, shallow depth of field, rich skin/cloth/mud-hut/temple textures, expressive faces, NO text or watermarks",
+      "shots": [
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, wide establishing shot of a newly built Vishnu temple at dusk, lanterns glowing, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, medium shot of devotees gathering around a fire, listening to Prahlada, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, close-up of a child's awed face hearing the Narasimha story, NO text or watermarks"
+      ]
+    },
+    {
+      "chapter_title": "नरसिंह की शाश्वत स्मृति",
+      "emotion": "celebrating",
+      "narration": "समय बीतता गया, पर नरसिंह की कथा हर युग में जीवित रही। कवियों ने इस कथा को गीत, नृत्य, और चित्रों में उतारा। हर दशहरा पर नरसिंह रथ यात्रा का आयोजन किया जाता, जहाँ लोग उनके साहस को सम्मान देते। इस शाश्वत स्मृति ने अंधकार को हमेशा के लिए पराजित किया, क्योंकि यादें ही शक्ति हैं। इस अध्याय में हम देखेंगे कि कैसे नरसिंह का स्वरूप आज भी लोगों के दिलों में धड़कता है, और उनका नाम अनन्त काल तक गूँजता रहेगा।",
+      "image_prompt": "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, warm golden-hour or firelit lighting, shallow depth of field, rich skin/cloth/mud-hut/temple textures, expressive faces, NO text or watermarks",
+      "shots": [
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, wide establishing shot of a grand Narasimha chariot procession, bright colors, crowds, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, medium shot of dancers performing Narasimha's tale, vibrant costumes, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, close-up of a devotee's eyes reflecting the chariot lights, NO text or watermarks"
+      ]
+    },
+    {
+      "chapter_title": "आधुनिक जीवन में नरसिंह का संदेश",
+      "emotion": "inspirational",
+      "narration": "आज के तेज़ रफ़्तार जीवन में भी नरसिंह की कथा हमें साहस और न्याय की सीख देती है। जब भी हम अंधकार—भ्रष्टाचार, असमानता, या आंतरिक डर—से जूझते हैं, तो इस कथा हमें याद दिलाती है कि सच्ची भक्ति और दृढ़ता से हम किसी भी अंधेरे को जीत सकते हैं। कई युवा इस कथा को प्रेरणा के रूप में पढ़ते हैं, अपने जीवन में नैतिक शक्ति को जागृत करते हैं। इस अंतिम अध्याय में हम समझेंगे कि कैसे प्राचीन पौराणिक कथा आधुनिक समय में भी प्रासंगिक बनी रहती है, और हमें अंधकार को उजाले में बदलने की शक्ति देती है।",
+      "image_prompt": "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, warm golden-hour or firelit lighting, shallow depth of field, rich skin/cloth/mud-hut/temple textures, expressive faces, NO text or watermarks",
+      "shots": [
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, wide establishing shot of a modern city skyline at dusk, subtle temple silhouette, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, medium shot of a young person reading Narasimha story on a tablet, focused expression, NO text or watermarks",
+        "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, close-up of the tablet screen showing an illustration of Narasimha, glowing aura, NO text or watermarks"
+      ]
+    }
+  ],
+  "short": {
+    "title": "नरसिंह अवतार का नाटकीय क्षण #Shorts",
+    "emotion": "shoke",
+    "narration": "हिरण्यकशिपु ने अपने बेटे प्रह्लाद को विष्णु की भक्ति से रोकने की कोशिश की, पर प्रह्लाद की अडिग श्रद्धा ने दैत्य को क्रोधित किया। तभी विष्णु ने अपना अकल्पनीय रूप—नरसिंह—धारण किया। आधा सिंह, आधा मनुष्य, वह अंधकार में उभरा, दहाड़ते हुए दैत्य के सामने खड़ा हुआ। उसकी दहाड़ ने किले की दीवारों को कंपा दिया, और वह तेज़ी से प्रह्लाद की रक्षा करते हुए हिरण्यकशिपु को ध्वस्त कर दिया। इस एक ही क्षण में अंधकार समाप्त, धर्म विजयी हुआ। इस अद्भुत दृश्य को देखिए, जहाँ दैवीय शक्ति ने अंधेरे को जला दिया।",
+    "image_prompts": [
+      "Vertical 9:16 Photorealistic 3D-CGI cinematic scene of a dark demon fortress, stormy sky, firelight, NO text or watermarks",
+      "Vertical 9:16 Photorealistic 3D-CGI cinematic scene of Narasimha emerging from a pillar, half-lion half-man, fierce eyes, NO text or watermarks",
+      "Vertical 9:16 Photorealistic 3D-CGI cinematic scene of Narasimha roaring, flames reflecting on his face, NO text or watermarks",
+      "Vertical 9:16 Photorealistic 3D-CGI cinematic scene of Hiranyakashipu falling, shattered armor, divine light, NO text or watermarks"
+    ],
+    "description": "नरसिंह अवतार का वह नाटकीय क्षण देखिए जब अंधकार पर विजय पाई गई! #Narasimha #Shorts #DivineStory",
+    "tags": [
+      "Narasimha",
+      "LordVishnu",
+      "Hiranyakashipu",
+      "Prahlada",
+      "DivineAvatars",
+      "HinduMythology",
+      "PuranicStories",
+      "Devotional",
+      "Shorts",
+      "MythicBattle",
+      "SpiritualInspiration",
+      "AncientIndia",
+      "VishnuAvatar",
+      "EpicTales",
+      "GodsOfIndia"
+    ]
+  },
+  "description": "क्या आप जानते हैं वह अंधेरी रात जब भगवान विष्णु ने सिंह रूप धारण किया? इस 15‑मिनट की कथा में हम आपको नरसिंह अवतार की अद्भुत यात्रा पर ले चलेंगे—हिरण्यकशिपु का अभिमान, प्रह्लाद की अटूट भक्ति, और दैत्य को जला देने वाला दैवीय रूप।\n\nChapter 1: प्रलय की चेतावनी\nChapter 2: हिरण्यकशिपु का अभिमान\nChapter 3: प्रभु विष्णु का वचन\nChapter 4: नरसिंह का जन्म\nChapter 5: हिरण्यकशिपु की अनंत शक्ति का अंत\nChapter 6: प्रह्लाद की अटूट भक्ति\nChapter 7: नरसिंह का दैवीय संदेश\nChapter 8: भक्तों की नई आशा\nChapter 9: नरसिंह की शाश्वत स्मृति\nChapter 10: आधुनिक जीवन में नरसिंह का संदेश\n\n#Narasimha #LordVishnu #HinduMythology #PuranicTales #DevotionalStory #AncientLegends #SpiritualInspiration #EpicStorytelling #DivineAvatars #RamayanaChronicles #SacredPuranicTales",
+  "tags": [
+    "Narasimha",
+    "LordVishnu",
+    "Hiranyakashipu",
+    "Prahlada",
+    "DivineAvatars",
+    "HinduMythology",
+    "PuranicStories",
+    "Devotional",
+    "EpicTales",
+    "SpiritualInspiration",
+    "AncientIndia",
+    "VishnuAvatar",
+    "MythologyDocumentary",
+    "IndianLegends",
+    "DivineJustice",
+    "GodsOfIndia",
+    "RamayanaChronicles",
+    "SacredPuranicTales",
+    "Storytelling",
+    "CinematicNarration",
+    "HindiStory"
+  ]
+}
