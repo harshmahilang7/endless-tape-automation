@@ -66,6 +66,55 @@ def _pick_logo(image_path: Path, light_logo: Path | None, dark_logo: Path | None
     return dark_logo if mean_luma > 145 else light_logo
 
 
+def _build_25d_slider_bg(
+    slides: list[Path],
+    unit_dur: float,
+    out_bg: Path,
+    enc: str,
+) -> Path:
+    """Render 8-12 images into a continuous 2K 2.5D parallax slideshow with varied slider transitions."""
+    n = len(slides)
+    xfade_dur = 1.2
+    seg_dur = max(6.0, (unit_dur + xfade_dur * (n - 1)) / n)
+    frames = max(180, int(round(seg_dur * 30)))
+
+    motions = [
+        f"scale=2880:1620:force_original_aspect_ratio=increase:flags=lanczos,crop=2880:1620,zoompan=z='min(zoom+0.0007,1.14)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=2560x1440:fps=30",
+        f"scale=2880:1620:force_original_aspect_ratio=increase:flags=lanczos,crop=2880:1620,zoompan=z='if(lte(on,1),1.14,max(1.001,zoom-0.0007))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=2560x1440:fps=30",
+        f"scale=2960:1665:force_original_aspect_ratio=increase:flags=lanczos,crop=2960:1665,crop=2560:1440:x='(iw-2560)*on/{frames}':y='(ih-1440)/2'",
+        f"scale=2960:1665:force_original_aspect_ratio=increase:flags=lanczos,crop=2960:1665,crop=2560:1440:x='(iw-2560)*(1-on/{frames})':y='(ih-1440)/2'",
+        f"scale=2920:1642:force_original_aspect_ratio=increase:flags=lanczos,crop=2920:1642,crop=2560:1440:x='(iw-2560)*0.5*(1+sin(PI*on/{frames}))':y='(ih-1440)*(1-on/{frames})'",
+        f"scale=2880:1620:force_original_aspect_ratio=increase:flags=lanczos,crop=2880:1620,zoompan=z='min(zoom+0.0006,1.12)':x='(iw-iw/zoom)*0.25':y='(ih-ih/zoom)*0.35':d={frames}:s=2560x1440:fps=30",
+    ]
+    transitions = ["slideleft", "smoothright", "slideright", "slideup", "smoothleft", "fade"]
+
+    inputs: list[str] = []
+    chains: list[str] = []
+    for i, img in enumerate(slides):
+        inputs.extend(["-loop", "1", "-framerate", "30", "-t", f"{seg_dur:.2f}", "-i", str(img)])
+        motion = motions[i % len(motions)]
+        chains.append(f"[{i}:v]{motion},vignette=PI/6,format=yuv420p,setsar=1[s{i}]")
+
+    cur = "s0"
+    offset = seg_dur - xfade_dur
+    for i in range(1, n):
+        tr = transitions[(i - 1) % len(transitions)]
+        nxt = f"x{i}"
+        chains.append(f"[{cur}][s{i}]xfade=transition={tr}:duration={xfade_dur}:offset={offset:.2f}[{nxt}]")
+        cur = nxt
+        offset += seg_dur - xfade_dur
+
+    chains.append(f"[{cur}]trim=duration={unit_dur:.2f},setpts=PTS-STARTPTS[vout]")
+    _run(
+        [
+            "ffmpeg", "-y", *inputs,
+            "-filter_complex", ";".join(chains),
+            "-map", "[vout]", *_encoder_flags(enc), "-an", str(out_bg),
+        ]
+    )
+    return out_bg
+
+
 def build_bhajan_2k(
     image_path: Path,
     audio_path: Path,
@@ -82,11 +131,13 @@ def build_bhajan_2k(
     inner_ring: Path | None = None,
     light_rays: Path | None = None,
     particles_layer: Path | None = None,
+    bg_images: list[Path] | None = None,
 ) -> Path:
-    """Render a 2.5D 2K loop unit (full-bleed BG + rotating mandala + transparent subject cutout + particles + lyrics + logo)."""
+    """Render a 2.5D 2K loop unit (multi-slide 2.5D parallax BG + rotating mandala + cutout + particles + lyrics + logo)."""
     enc = _detect_encoder(encoder)
     unit_dur = min(_probe_duration(audio_path), float(target_seconds)) if 0 < target_seconds <= 60 else _probe_duration(audio_path)
 
+    valid_slides = [p for p in (bg_images or []) if p.exists()]
     if video_clip and video_clip.exists():
         pp_clip = out_mp4.with_name("bhajan_pingpong.mp4")
         _run(
@@ -101,6 +152,10 @@ def build_bhajan_2k(
             "vignette=PI/6,format=rgba[bg]"
         )
         bg_input = ["-stream_loop", "-1", "-i", str(pp_clip)]
+    elif len(valid_slides) > 1:
+        slider_bg = _build_25d_slider_bg(valid_slides, unit_dur, out_mp4.with_name("bhajan_slider_bg.mp4"), enc)
+        bg_chain = "[0:v]format=rgba[bg]"
+        bg_input = ["-stream_loop", "-1", "-i", str(slider_bg)]
     else:
         bg_chain = (
             "[0:v]scale=2800:1575:force_original_aspect_ratio=increase:flags=lanczos,"

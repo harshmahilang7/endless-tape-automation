@@ -135,12 +135,35 @@ def upload_package(work: Path, plan: dict, mode: str = "both", hours_ahead: int 
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Upload Story & Short to YouTube.")
+    parser = argparse.ArgumentParser(description="Upload Story, Short, or Bhajan to YouTube.")
     parser.add_argument("--plan", default="work/plan.json")
     parser.add_argument("--work-dir", default="work")
     parser.add_argument("--mode", choices=["long", "short", "both"], default="both")
     parser.add_argument("--delay-hours", type=int, default=48)
+    parser.add_argument("--video", default="", help="Direct MP4 upload path (bypasses --plan)")
+    parser.add_argument("--title", default="")
+    parser.add_argument("--description", default="")
+    parser.add_argument("--tags", default="", help="Comma-separated tags")
+    parser.add_argument("--privacy", choices=["private", "unlisted", "public"], default="private")
     args = parser.parse_args()
+
+    if args.video:
+        yt = _get_youtube_client()
+        status: dict = {"privacyStatus": args.privacy, "selfDeclaredMadeForKids": False}
+        if args.privacy == "private":
+            status["publishAt"] = _publish_at_iso(args.delay_hours)
+        body = {
+            "snippet": {
+                "title": (args.title or Path(args.video).stem)[:100],
+                "description": args.description[:5000],
+                "tags": [t.strip() for t in args.tags.split(",") if t.strip()][:25],
+                "categoryId": "10",
+            },
+            "status": status,
+        }
+        vid = _resumable_upload(yt, Path(args.video), body)
+        print(f"[upload] Completed: {json.dumps({'video_id': vid})}")
+        return
 
     work = Path(args.work_dir)
     plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))

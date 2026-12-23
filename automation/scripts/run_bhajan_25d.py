@@ -62,9 +62,15 @@ def main() -> None:
         srt_path = None
 
     bg_path = Path(args.bg) if args.bg else (bhajans_dir / "default_bg.png")
-    cutout_path = Path(args.cutout) if args.cutout else (bhajans_dir / "default_cutout.png")
-    if not bg_path.exists():
+    slides_dir = bhajans_dir / "slides"
+    slide_images = sorted(
+        [p for p in slides_dir.iterdir() if p.suffix.lower() in {".png", ".jpg", ".jpeg"}],
+        key=lambda p: p.name,
+    ) if slides_dir.exists() else []
+    if not slide_images and not bg_path.exists():
         raise FileNotFoundError(f"Background image missing: {bg_path}")
+    if slide_images and not bg_path.exists():
+        bg_path = slide_images[0]
 
     ring_path = work_dir / "circle_ring.png"
     inner_ring_path = work_dir / "inner_ring.png"
@@ -76,6 +82,7 @@ def main() -> None:
     make_light_rays(rays_path)
     make_particles_layer(particles_path)
 
+    cutout_path = Path(args.cutout) if args.cutout else (bhajans_dir / "default_cutout.png")
     if cutout_path.exists():
         # Ensure RGBA even if user dropped a white-BG raw image
         if cutout_path.name.endswith("_raw.png"):
@@ -90,7 +97,7 @@ def main() -> None:
     dark_logo = repo_root / "assets" / "images" / "logo_black.png"
     out_mp4 = work_dir / f"{audio_path.stem}_2k_25d.mp4"
 
-    print(f"[bhajan-25d] Audio: {audio_path.name} | Target: {args.target_seconds or 'audio length'}s")
+    print(f"[bhajan-25d] Audio: {audio_path.name} | Slides: {len(slide_images) or 1} | Target: {args.target_seconds or 'audio length'}s")
     build_bhajan_2k(
         image_path=bg_path,
         audio_path=audio_path,
@@ -106,6 +113,7 @@ def main() -> None:
         inner_ring=inner_ring_path,
         light_rays=rays_path,
         particles_layer=particles_path,
+        bg_images=slide_images,
     )
     print(f"[bhajan-25d] Render complete: {out_mp4}")
 
