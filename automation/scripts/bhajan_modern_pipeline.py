@@ -13,11 +13,14 @@ Orchestrates:
 from __future__ import annotations
 
 import argparse
+import gc
+import html
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -68,7 +71,7 @@ HANUMAN_APPROVED_SCENES: list[dict] = [
         "section": "Chorus 1",
         "layout": "center",
         "hero_word": "BAJRANG",
-        "beat_shake": True,
+        "beat_shake": False,
         "want_video": True,
         "prompt": (
             "Shri Hanuman leaping across a fiery battlefield, dynamic side view, backlit by orange flames, "
@@ -121,7 +124,7 @@ HANUMAN_APPROVED_SCENES: list[dict] = [
         "section": "Chorus 2",
         "layout": "center",
         "hero_word": "MAHAVEER",
-        "beat_shake": True,
+        "beat_shake": False,
         "want_video": True,
         "prompt": (
             "Shri Hanuman standing on a mountain peak with a celestial aura, sweeping top-down shot, "
@@ -149,6 +152,72 @@ HANUMAN_APPROVED_SCENES: list[dict] = [
 ]
 
 
+def _validate_modern_song_pack(pack: dict) -> tuple[bool, str]:
+    """Ensure automated Groq song/storyboard pack has complete lyrics, 8 open-space scenes, and dual 48h/96h A/B packs."""
+    from groq_resilient import validate_hinglish_song_pack
+    ok, msg = validate_hinglish_song_pack(pack, min_scenes=8)
+    if not ok:
+        return False, msg
+    if len(pack.get("title_variants_8h") or []) < 3 or len(pack.get("thumbnail_variants_8h") or []) < 3:
+        return False, "missing 3x 8-hour title/thumbnail variants"
+    if not str(pack.get("audio_caption", "")).strip():
+        return False, "missing audio_caption"
+    return True, "ok"
+
+
+def generate_groq_modern_song_pack(work_dir: Path, force_deity: str = "") -> dict:
+    """Autonomous future-proof Groq planner: trends + Hindu calendar + complete Hinglish song + 8 scenes + dual A/B packs."""
+    from groq_resilient import call_groq_complete_json
+    from hindu_calendar import pick_todays_bhajan_spec
+
+    spec = pick_todays_bhajan_spec()
+    deity = force_deity.strip() or spec["deity"]
+    spec["deity"] = deity
+    bpm = max(68, min(78, int(spec.get("bpm", 72))))
+    spec["bpm"] = bpm
+
+    trends_note = ""
+    try:
+        from brain_groq import _get_youtube_creds, fetch_top_winners, fetch_youtube_suggest
+        creds = _get_youtube_creds()
+        winners = fetch_top_winners(creds, limit=5) if creds else []
+        trends = fetch_youtube_suggest([f"{deity} bhajan", f"{deity} lofi peaceful", f"{deity} 8 hour bhakti"])
+        if winners or trends:
+            trends_note = f"\nCHANNEL WINNERS: {json.dumps(winners[:3], ensure_ascii=False)}\nYOUTUBE SEARCH TRENDS: {json.dumps(trends[:10], ensure_ascii=False)}"
+    except Exception:
+        pass
+
+    sys_prompt = (
+        "You are an acclaimed Indian devotional music director and YouTube Bhakti strategist. "
+        "Design a complete 100% original Hinglish devotional package as a strict json object with ALL required top-level keys:\n"
+        "0) `title`: main viral YouTube Hinglish bhajan title string (>= 25 chars).\n"
+        "1) `lyrics`: a SINGLE string with 16-18 short melodic Romanized Hinglish lines separated by newline '\\n' characters and section tags [Intro], [Chorus], [Verse 1], [Instrumental], [Verse 2], [Chorus], [Outro] "
+        "(>= 80 words, NEVER a JSON array, NEVER Devanagari script, simple natural singable words with zero awkward vowel fillers).\n"
+        "2) `audio_caption`: rich natural acoustic studio caption specifying live bamboo bansuri, harmonium, acoustic dholak/tabla, manjira, tanpura, NO synthesizer, NO electronic drums, NO noise.\n"
+        "3) `hero_words`: list of 8 short 1-word UPPERCASE punch words (max 10 chars, e.g. 'SHAKTI', 'VEER', 'BHAKTI').\n"
+        "4) `scenes`: list of 8 dicts: {'id': 'scene_01'..'scene_08', 'section': str, 'layout': 'left'|'right'|'center', 'hero_word': str, "
+        "'want_video': bool (exactly 2 chorus scenes true), 'beat_shake': false, "
+        "'prompt': 'painterly Indian epic 16:9 composition keeping clean uncluttered negative space in upper-left/top sky for readable typography, single unified frame, no split screen, no text, no watermark', "
+        "'video_prompt': 'smooth slow camera push-in, drifting embers/mist, smooth 24fps motion, no text (required if want_video is true)'}.\n"
+        "5) `title_variants`: 3 high-CTR single-track titles; `title_variants_8h`: 3 distinct 8-hour titles explicitly containing '8 HOURS' / '8 HOUR' / '8 Ghante'.\n"
+        "6) `thumbnail_variants`: 3 dicts {'headline': 1-word UPPERCASE, 'subhead': 3-6 Hinglish words, 'pill': '2K HINGLISH LYRICAL'|...}; "
+        "`thumbnail_variants_8h`: 3 dicts {'headline': 1-word UPPERCASE, 'subhead': '8 Hour ...', 'pill': '8 HOURS • 2K STREAM'|'8 HOURS NON-STOP 2K'|'8 HOURS | 2K ULTRA HD'}.\n"
+        "7) `description` (1500+ chars with hashtags) and `tags` (18 SEO tags)."
+    )
+    user_prompt = f"Create today's complete devotional anthem for {deity} ({spec['theme']}, {spec['vocal_style']}, {bpm} BPM).{trends_note}"
+    pack = call_groq_complete_json(
+        sys_prompt,
+        user_prompt,
+        _validate_modern_song_pack,
+        checkpoint_path=work_dir / "song.json",
+        temperature=0.72,
+        max_tokens=8192,
+    )
+    merged = {**spec, **pack}
+    (work_dir / "song.json").write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding="utf-8")
+    return merged
+
+
 def find_gflow_bin() -> str:
     """Locate the gflow CLI binary across local Windows venv or Linux CI PATH."""
     candidates = [
@@ -161,19 +230,62 @@ def find_gflow_bin() -> str:
     return "gflow"
 
 
+def _run_with_backoff(
+    cmd: list[str],
+    *,
+    label: str,
+    max_attempts: int = 4,
+    base_wait_s: float = 20.0,
+    max_wait_s: float = 120.0,
+    abort_on_substrings: tuple[str, ...] = (),
+    timeout: int | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Execute subprocess command with adaptive wait-and-retry so temporary limits never abort automation."""
+    last_res: subprocess.CompletedProcess[str] | None = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            last_res = res
+            if res.returncode == 0:
+                return res
+            combined = (res.stdout or "") + "\n" + (res.stderr or "")
+            if abort_on_substrings and any(tok in combined for tok in abort_on_substrings):
+                return res
+            err_tail = combined.strip()[-220:]
+        except Exception as exc:
+            err_tail = str(exc)
+            last_res = subprocess.CompletedProcess(cmd, 1, "", err_tail)
+        if attempt < max_attempts:
+            wait_s = min(max_wait_s, base_wait_s * (1.8 ** (attempt - 1)))
+            print(f"[retry] {label} failed (attempt {attempt}/{max_attempts}): {err_tail} -> waiting {wait_s:.0f}s to resume...", flush=True)
+            time.sleep(wait_s)
+    return last_res if last_res is not None else subprocess.CompletedProcess(cmd, 1, "", "failed")
+
+
+def resolve_flow_profile_and_credits(gflow_bin: str, profile: str) -> tuple[str, int]:
+    """Return `(resolved_profile, credits)` with retry backoff; auto-falls back to first signed-in profile."""
+    res = _run_with_backoff([gflow_bin, "credits", "list", "--json"], label="gflow credits", max_attempts=3, base_wait_s=10.0, timeout=45)
+    if res.returncode == 0 and res.stdout:
+        try:
+            data = json.loads(res.stdout)
+            profs = data.get("profiles") or []
+            for p in profs:
+                if p.get("profile") == profile:
+                    return str(p.get("profile")), int(p.get("credits") or 0)
+            if profs:
+                p0 = profs[0]
+                return str(p0.get("profile") or profile), int(p0.get("credits") or 0)
+        except Exception as exc:
+            print(f"[flow] Warning: credit parse failed ({exc}); assuming 0 credits.")
+    else:
+        print(f"[flow] Warning: credit query failed ({res.stderr.strip()[-160:]}); assuming 0 credits.")
+    return profile, 0
+
+
 def check_flow_credits(gflow_bin: str, profile: str) -> int:
-    """Return available Google Flow credits for `profile`, or 0 on error."""
-    try:
-        out = subprocess.check_output([gflow_bin, "credits", "list", "--json"], text=True, timeout=45)
-        data = json.loads(out)
-        for p in data.get("profiles", []):
-            if p.get("profile") == profile:
-                return int(p.get("credits") or 0)
-        if data.get("profiles"):
-            return int(data["profiles"][0].get("credits") or 0)
-    except Exception as exc:
-        print(f"[flow] Warning: credit query failed ({exc}); assuming 0 credits.")
-    return 0
+    """Return available Google Flow credits for `profile` with retry backoff, or 0 on error."""
+    _, cr = resolve_flow_profile_and_credits(gflow_bin, profile)
+    return cr
 
 
 def merge_foreground_layers(
@@ -438,8 +550,8 @@ def generate_visual_pack(
         clean_png = clean_dir / f"{sid}_clean.png"
 
         if not raw_png.exists() or raw_png.stat().st_size < 50_000:
-            print(f"[nano2] Generating {sid} (0 credits)...")
-            subprocess.run(
+            print(f"[nano2] Generating {sid} (0 credits)...", flush=True)
+            res = _run_with_backoff(
                 [
                     gflow_bin, "image", "t2i",
                     "--profile", profile,
@@ -448,8 +560,12 @@ def generate_visual_pack(
                     "--out-file", str(raw_png),
                     sc["prompt"],
                 ],
-                check=True,
+                label=f"nano2 {sid}",
+                max_attempts=4,
+                base_wait_s=20.0,
             )
+            if res.returncode != 0 or not raw_png.exists() or raw_png.stat().st_size < 50_000:
+                raise RuntimeError(f"nano2 failed on {sid} after retries: {(res.stderr or '')[-240:]}")
 
         if not clean_png.exists() or clean_png.stat().st_size < 50_000:
             print(f"[watermark] Stripping Gemini watermark -> {clean_png.name}")
@@ -473,8 +589,8 @@ def generate_visual_pack(
         if allow_video and sc.get("want_video") and vid_count < max_video_clips:
             clip_mp4 = vid_dir / f"{sid}_veo.mp4"
             if not clip_mp4.exists() or clip_mp4.stat().st_size < 100_000:
-                print(f"[veo-lite] Generating i2v clip {sid} (credits > {VIDEO_MIN_CREDITS})...")
-                res = subprocess.run(
+                print(f"[veo-lite] Generating i2v clip {sid} (credits > {VIDEO_MIN_CREDITS})...", flush=True)
+                res = _run_with_backoff(
                     [
                         gflow_bin, "video", "i2v",
                         "-i", str(clean_png),
@@ -485,16 +601,18 @@ def generate_visual_pack(
                         "--max-credits", "15",
                         "--out-file", str(clip_mp4),
                     ],
-                    capture_output=True,
-                    text=True,
+                    label=f"veo-lite i2v {sid}",
+                    max_attempts=3,
+                    base_wait_s=25.0,
+                    abort_on_substrings=("UploadConsentRequiredError", "flow-upload-consent-dialog"),
                 )
                 combined_err = (res.stdout or "") + "\n" + (res.stderr or "")
                 if res.returncode != 0 and (
                     "UploadConsentRequiredError" in combined_err or "flow-upload-consent-dialog" in combined_err
                 ):
-                    print(f"[veo-lite] i2v needs 1-time browser consent on '{profile}'; running t2v veo-lite automatically (credits > {VIDEO_MIN_CREDITS})...")
+                    print(f"[veo-lite] i2v needs 1-time browser consent on '{profile}'; running t2v veo-lite automatically (credits > {VIDEO_MIN_CREDITS})...", flush=True)
                     t2v_prompt = f"{sc['prompt']}. {sc['video_prompt']}"
-                    res = subprocess.run(
+                    res = _run_with_backoff(
                         [
                             gflow_bin, "video", "t2v",
                             t2v_prompt,
@@ -503,7 +621,10 @@ def generate_visual_pack(
                             "--profile", profile,
                             "--max-credits", "15",
                             "--out-file", str(clip_mp4),
-                        ]
+                        ],
+                        label=f"veo-lite t2v {sid}",
+                        max_attempts=3,
+                        base_wait_s=25.0,
                     )
                 elif res.returncode != 0:
                     print(f"[veo-lite] Warning: {sid} failed ({combined_err[-240:]}); falling back cleanly to 0-credit layers.")
@@ -519,14 +640,17 @@ def generate_visual_pack(
         merged_fg = layers_root / f"{sid}_fg.png"
         existing_raw_layers = list(sc_layer_dir.glob("layer_*_fg*.png")) if sc_layer_dir.exists() else []
         if not existing_raw_layers:
-            print(f"[layers] Separating foreground RGBA for {sid} (0 Veo credits)...")
-            subprocess.run(
+            print(f"[layers] Separating foreground RGBA for {sid} (0 Veo credits)...", flush=True)
+            _run_with_backoff(
                 [
                     gflow_bin, "image", "layers", str(clean_png),
                     "--profile", profile,
                     "--out-dir", str(sc_layer_dir),
                     "--json",
-                ]
+                ],
+                label=f"gflow layers {sid}",
+                max_attempts=3,
+                base_wait_s=20.0,
             )
             existing_raw_layers = list(sc_layer_dir.glob("layer_*_fg*.png")) if sc_layer_dir.exists() else []
         if existing_raw_layers:
@@ -559,6 +683,191 @@ def build_8h_stream(single_mp4: Path, out_8h_mp4: Path, target_seconds: int = 28
     return out_8h_mp4
 
 
+def build_promo_reel_9x16(
+    single_mp4: Path,
+    out_reel_mp4: Path,
+    song_title: str,
+    deity: str,
+    logo_path: Path | None,
+    encoder: str = "libx264",
+    start_sec: float = 18.0,
+    dur_sec: float = 36.0,
+) -> Path:
+    """Create a 1080x1920 vertical YouTube Short / Reel highlight crop with 'OUT NOW / WATCH FULL VIDEO' CTA."""
+    from playwright.sync_api import sync_playwright
+    import base64
+
+    dur = float(subprocess.check_output(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(single_mp4)],
+        text=True,
+    ).strip())
+    clip_dur = min(dur_sec, max(12.0, dur - 2.0))
+    clip_start = min(start_sec, max(0.0, dur - clip_dur - 1.0))
+
+    overlay_png = out_reel_mp4.with_suffix(".overlay.png")
+    logo_uri = ""
+    if logo_path and logo_path.exists():
+        b64 = base64.b64encode(logo_path.read_bytes()).decode("ascii")
+        logo_uri = f'<img class="logo" src="data:image/png;base64,{b64}" />'
+
+    safe_title = html.escape(song_title[:42])
+    safe_deity = html.escape(deity.upper())
+    html_doc = f"""<!doctype html><html><head><meta charset="utf-8"><style>
+    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+    body {{ width: 1080px; height: 1920px; background: transparent; position: relative; overflow: hidden; }}
+    .top-box {{ position: absolute; top: 135px; left: 60px; right: 60px; text-align: center; }}
+    .pill {{
+      display: inline-block; padding: 14px 36px; border-radius: 50px;
+      background: linear-gradient(90deg, #B71C1C, #FF3D00);
+      border: 2px solid #FFE082; box-shadow: 0 0 28px rgba(255,60,20,0.65);
+      font-family: 'Impact', 'Arial Black', sans-serif; font-size: 40px; letter-spacing: 3px; color: #FFF;
+    }}
+    .hero {{
+      margin-top: 26px; font-family: 'Impact', 'Arial Narrow', sans-serif; font-weight: 900; font-size: 98px;
+      line-height: 0.96; letter-spacing: 4px;
+      background: linear-gradient(180deg, #FFFFFF 0%, #FFE082 50%, #FF4500 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 3px 5px rgba(0,0,0,0.92));
+    }}
+    .bot-box {{ position: absolute; bottom: 165px; left: 64px; right: 64px; text-align: center; }}
+    .sub {{
+      font-family: 'Georgia', serif; font-weight: 800; font-size: 44px; color: #FFFDF7;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.95);
+    }}
+    .cta {{
+      display: inline-block; margin-top: 24px; padding: 18px 42px; border-radius: 16px;
+      background: linear-gradient(90deg, #FFE082, #FF8F00); color: #1A0800;
+      font-family: 'Impact', 'Arial Black', sans-serif; font-size: 42px; letter-spacing: 2px;
+      box-shadow: 0 8px 26px rgba(0,0,0,0.75);
+    }}
+    .logo {{ position: absolute; top: 56px; right: 56px; width: 112px; height: 112px; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.85)); }}
+    </style></head><body>
+      {logo_uri}
+      <div class="top-box"><div class="pill">SONG OUT NOW • 2K</div><div class="hero">{safe_deity}</div></div>
+      <div class="bot-box"><div class="sub">{safe_title}</div><div class="cta">WATCH FULL SONG ▶ LINK IN BIO</div></div>
+    </body></html>"""
+
+    with sync_playwright() as p:
+        browser = None
+        for ch in ("chrome", "msedge", None):
+            try:
+                browser = p.chromium.launch(headless=True, channel=ch) if ch else p.chromium.launch(headless=True)
+                break
+            except Exception:
+                browser = None
+        if browser is None:
+            raise RuntimeError("No Chromium found for 9:16 reel overlay.")
+        page = browser.new_page(viewport={"width": 1080, "height": 1920}, device_scale_factor=1)
+        page.set_content(html_doc, wait_until="load")
+        page.screenshot(path=str(overlay_png), omit_background=True)
+        browser.close()
+
+    out_reel_mp4.parent.mkdir(parents=True, exist_ok=True)
+    vcodec = ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "20"] if encoder == "h264_nvenc" else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
+    fade_out_st = max(0.5, clip_dur - 0.8)
+    filt = (
+        "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=28:8,eq=brightness=-0.22[bg];"
+        "[0:v]scale=1080:-2[fg];"
+        "[bg][fg]overlay=0:(H-h)/2[comp];"
+        "[comp][1:v]overlay=0:0,format=yuv420p[vout];"
+        f"[0:a]afade=t=in:st=0:d=0.6,afade=t=out:st={fade_out_st:.2f}:d=0.8[aout]"
+    )
+    subprocess.run(
+        [
+            "ffmpeg", "-y",
+            "-ss", f"{clip_start:.2f}", "-t", f"{clip_dur:.2f}", "-i", str(single_mp4),
+            "-i", str(overlay_png),
+            "-filter_complex", filt,
+            "-map", "[vout]", "-map", "[aout]",
+            *vcodec, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out_reel_mp4),
+        ],
+        check=True,
+    )
+    overlay_png.unlink(missing_ok=True)
+    return out_reel_mp4
+
+
+def build_community_post_kit(
+    work_dir: Path,
+    song_meta: dict,
+    ab1: dict,
+    ab8: dict,
+    upload_state: dict,
+) -> Path:
+    """Write ready-to-publish YouTube Community Post copy, links, poll idea & thumbnail bundle."""
+    deity = song_meta.get("deity", "Shri Hanuman")
+    title = song_meta.get("title", f"{deity} Anthem")
+    single_url = (upload_state.get("single") or {}).get("url") or "<SCHEDULED_FULL_2K_SONG_URL>"
+    stream_url = (upload_state.get("stream_8h") or {}).get("url") or "<SCHEDULED_8H_STREAM_URL>"
+    reel_url = (upload_state.get("reel") or {}).get("url") or "<SCHEDULED_REEL_SHORT_URL>"
+    thumb_best = (ab1.get("thumbnails") or [""])[0]
+    thumb_alt = (ab1.get("thumbnails") or ["", ""])[1] if len(ab1.get("thumbnails") or []) > 1 else thumb_best
+
+    post_text = (
+        f"🔥 NEW 2K BHAKTI ANTHEM OUT NOW: {title} ({deity}) 🙏\n\n"
+        f"Feel the divine acoustic bansuri, dholak-tabla & cinematic 2.5D visuals in crystal 2K.\n\n"
+        f"▶ Watch Full 2K Song NOW: {single_url}\n"
+        f"🕯️ 8-Hour Non-Stop Sleep & Puja 2K Stream: {stream_url}\n"
+        f"📱 Quick Highlight Short: {reel_url}\n\n"
+        f"Tell us which line hit your heart hardest in the comments! 🚩✨\n"
+        f"#{deity.replace(' ', '')} #EndlessTape #Bhakti #IndianDevotional #2KVideo"
+    )
+    kit = {
+        "deity": deity,
+        "title": title,
+        "community_post_text": post_text,
+        "poll_question": f"Which {deity} mood do you want next on Endless Tape?",
+        "poll_options": [
+            "High-Energy Veera / Tandav Anthem",
+            "Peaceful Bansuri Meditation (8 Hours)",
+            "Morning Aarti Studio Duet",
+        ],
+        "recommended_thumbnail": thumb_best,
+        "alternate_thumbnail": thumb_alt,
+        "links": {"single_2k": single_url, "stream_8h": stream_url, "promo_reel": reel_url},
+        "api_limitation": "YouTube Data API v3 does not expose a Community Posts creation endpoint; ready post text and thumbnail asset are staged here.",
+    }
+    (work_dir / "community_post.txt").write_text(post_text, encoding="utf-8")
+    kit_path = work_dir / "community_post_kit.json"
+    kit_path.write_text(json.dumps(kit, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    webhook = os.environ.get("COMMUNITY_WEBHOOK_URL") or os.environ.get("SHEET_WEBHOOK_URL")
+    if webhook:
+        try:
+            req = urllib.request.Request(
+                webhook,
+                data=json.dumps(kit, ensure_ascii=False).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            urllib.request.urlopen(req, timeout=10)
+        except Exception as exc:
+            print(f"[community] Webhook post skipped ({exc})")
+    return kit_path
+
+
+def _normalize_scenes_spec(song_meta: dict) -> list[dict]:
+    """Use dynamic Groq `scenes` from song.json if structured, else map string prompts or HANUMAN_APPROVED_SCENES."""
+    raw_scenes = song_meta.get("scenes")
+    hero_words = song_meta.get("hero_words") or ["BHAKTI", "SHAKTI", "TEJ", "VEER", "PRAN", "AMRIT", "JYOTI", "NAMAN"]
+    if isinstance(raw_scenes, list) and len(raw_scenes) >= 8:
+        if all(isinstance(s, dict) and s.get("prompt") for s in raw_scenes):
+            norm = []
+            for i, s in enumerate(raw_scenes[:8]):
+                norm.append({
+                    "id": s.get("id", f"scene_{i + 1:02d}"),
+                    "section": s.get("section", f"Scene {i + 1}"),
+                    "layout": s.get("layout", "left"),
+                    "hero_word": str(s.get("hero_word") or hero_words[i % len(hero_words)]).upper(),
+                    "beat_shake": False,
+                    "want_video": bool(s.get("want_video", i in (2, 6))),
+                    "prompt": str(s["prompt"]),
+                    "video_prompt": str(s.get("video_prompt", "Slow smooth orbital push-in through drifting mist and warm light rays, 24fps, no text")),
+                })
+            return norm
+    return HANUMAN_APPROVED_SCENES
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run Modern 2K Hinglish Kinetic Bhajan Pipeline.")
     parser.add_argument("--work-dir", default=r"D:\ENDLESS_TAPE\automation\work\final_bhajan_prod")
@@ -566,8 +875,11 @@ def main() -> None:
     parser.add_argument("--encoder", choices=["auto", "h264_nvenc", "libx264"], default="auto")
     parser.add_argument("--out-mp4", default="")
     parser.add_argument("--stage", choices=["all", "align", "images", "motion", "render"], default="all")
+    parser.add_argument("--auto-groq", action="store_true", help="Let Groq generate/resume complete song.json + 8 scenes + A/B packs")
+    parser.add_argument("--deity", default="", help="Optional deity override when --auto-groq is set")
     parser.add_argument("--build-8h", action="store_true", help="Also assemble 8-hour (28800s) 2K stream MP4")
-    parser.add_argument("--upload", action="store_true", help="Schedule Single (+48h) & 8-Hour (+96h) uploads to YouTube")
+    parser.add_argument("--build-reel", action="store_true", help="Also assemble 9:16 vertical promotional Reel / YouTube Short")
+    parser.add_argument("--upload", action="store_true", help="Schedule Single (+48h), Promo Short (+50h) & 8-Hour (+96h) uploads to YouTube")
     args = parser.parse_args()
 
     work_dir = Path(args.work_dir)
@@ -577,10 +889,17 @@ def main() -> None:
     events_json = work_dir / "hinglish_events.json"
     manifest_json = work_dir / "scenes_manifest.json"
 
-    if not song_json.exists() or not wav_path.exists() or not whisper_json.exists():
-        raise FileNotFoundError(f"Required inputs missing in {work_dir} (need song.json, song.wav, whisper_raw.json)")
+    if args.auto_groq:
+        song_meta = generate_groq_modern_song_pack(work_dir, force_deity=args.deity)
+    else:
+        if not song_json.exists():
+            raise FileNotFoundError(f"Missing {song_json} (pass --auto-groq to generate via Groq)")
+        song_meta = json.loads(song_json.read_text(encoding="utf-8"))
 
-    song_meta = json.loads(song_json.read_text(encoding="utf-8"))
+    if not wav_path.exists() or not whisper_json.exists():
+        raise FileNotFoundError(f"Required audio/transcript missing in {work_dir} (need song.wav, whisper_raw.json)")
+
+    scenes_spec = _normalize_scenes_spec(song_meta)
     gflow_bin = find_gflow_bin()
 
     if args.stage in ("all", "align"):
@@ -592,11 +911,12 @@ def main() -> None:
             return
 
     if args.stage == "images":
+        active_prof, _ = resolve_flow_profile_and_credits(gflow_bin, args.profile)
         generate_visual_pack(
             work_dir=work_dir,
             gflow_bin=gflow_bin,
-            profile=args.profile,
-            scenes_spec=HANUMAN_APPROVED_SCENES,
+            profile=active_prof,
+            scenes_spec=scenes_spec,
             allow_video=False,
             images_only=True,
         )
@@ -604,19 +924,20 @@ def main() -> None:
         return
 
     if args.stage in ("all", "motion"):
-        credits = check_flow_credits(gflow_bin, args.profile)
+        active_prof, credits = resolve_flow_profile_and_credits(gflow_bin, args.profile)
         allow_video = credits > VIDEO_MIN_CREDITS
-        print(f"[pipeline] Profile='{args.profile}' credits={credits} | threshold>{VIDEO_MIN_CREDITS} -> video={'ENABLED (veo-lite)' if allow_video else 'DISABLED (0-credit nano2 + layers)'}")
+        print(f"[pipeline] Profile='{active_prof}' credits={credits} | threshold>{VIDEO_MIN_CREDITS} -> video={'ENABLED (veo-lite)' if allow_video else 'DISABLED (0-credit nano2 + layers)'}")
         manifest = generate_visual_pack(
             work_dir=work_dir,
             gflow_bin=gflow_bin,
-            profile=args.profile,
-            scenes_spec=HANUMAN_APPROVED_SCENES,
+            profile=active_prof,
+            scenes_spec=scenes_spec,
             allow_video=allow_video,
             max_video_clips=2,
             images_only=False,
         )
         manifest_json.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        gc.collect()
         if args.stage == "motion":
             print("[pipeline] Stage 'motion' complete.")
             return
@@ -645,6 +966,7 @@ def main() -> None:
         encoder=enc,
     )
     print(f"[pipeline] SUCCESS -> {out_mp4} ({out_mp4.stat().st_size // 1_048_576} MB)")
+    gc.collect()
 
     try:
         from ab_thumbnails import build_ab_package
@@ -652,40 +974,43 @@ def main() -> None:
         base_title = song_meta.get("title", f"{deity} Devotional Anthem")
         title_variants_1 = song_meta.get("title_variants") or [
             f"{base_title} | Official Hinglish Lyrical 2K Video | Endless Tape",
-            f"BAJRANG BALI | {base_title} (Modern 2.5D Bhakti) | Endless Tape",
-            f"SANKATMOCHAN ANTHEM | {base_title} | 2K Studio Master",
+            f"{deity.upper()} | {base_title} (Modern 2.5D Bhakti) | Endless Tape",
+            f"DEVOTIONAL ANTHEM | {base_title} | 2K Studio Master",
         ]
         thumb_specs_1 = song_meta.get("thumbnail_variants") or [
-            {"headline": "VEER", "subhead": "Official 2K Hinglish Lyrical Anthem"},
-            {"headline": "BAJRANG", "subhead": base_title},
-            {"headline": "BHAKTI", "subhead": "Modern Devotional 2K Master"},
+            {"headline": manifest[0].get("hero_word", "VEER"), "subhead": "Official 2K Hinglish Lyrical Anthem"},
+            {"headline": manifest[2].get("hero_word", "BAJRANG") if len(manifest) > 2 else "SHAKTI", "subhead": base_title},
+            {"headline": manifest[4].get("hero_word", "BHAKTI") if len(manifest) > 4 else "BHAKTI", "subhead": "Modern Devotional 2K Master"},
         ]
-        title_variants_8h = [
+        title_variants_8h = song_meta.get("title_variants_8h") or [
             f"8 HOURS {base_title} | Non-Stop 2K Peaceful Bhakti Stream | Endless Tape",
-            f"8 HOUR Shri Hanuman Bhajan | Deep Sleep & Morning Meditation 2K | Endless Tape",
-            f"8 Ghante Non-Stop Bajrang Bhakti | 2K Study & Puja Stream | Endless Tape",
+            f"8 HOUR {deity} Bhajan | Deep Sleep & Morning Meditation 2K | Endless Tape",
+            f"8 Ghante Non-Stop {deity} Bhakti | 2K Study & Puja Stream | Endless Tape",
         ]
-        thumb_specs_8h = [
-            {"headline": "RAM", "subhead": "8 Hour Non-Stop Shri Hanuman Bhakti", "pill": "8 HOURS • 2K STREAM"},
-            {"headline": "SHAKTI", "subhead": "8 Hour Deep Meditation & Peaceful Chant", "pill": "8 HOURS NON-STOP 2K"},
-            {"headline": "MAHAVEER", "subhead": "8 Ghante Akhand Bhakti • Sleep & Puja", "pill": "8 HOURS | 2K ULTRA HD"},
+        thumb_specs_8h = song_meta.get("thumbnail_variants_8h") or [
+            {"headline": manifest[5].get("hero_word", "AKHAND") if len(manifest) > 5 else "AKHAND", "subhead": f"8 Hour Non-Stop {deity} Bhakti", "pill": "8 HOURS • 2K STREAM"},
+            {"headline": manifest[3].get("hero_word", "SHAKTI") if len(manifest) > 3 else "SHAKTI", "subhead": "8 Hour Deep Meditation & Peaceful Chant", "pill": "8 HOURS NON-STOP 2K"},
+            {"headline": manifest[6].get("hero_word", "MAHAVEER") if len(manifest) > 6 else "TEJ", "subhead": "8 Ghante Akhand Bhakti • Sleep & Puja", "pill": "8 HOURS | 2K ULTRA HD"},
         ]
 
-        # Build layered visual cards pairing clean 16:9 paintings with verified cutout placements
+        # Build dynamic thumbnail visual cards from whatever scenes exist (automatically analyzed by layout_analyzer!)
         layers_root = work_dir / "scenes_layers"
         clean_dir = work_dir / "scenes_clean"
         if (layers_root / "scene_03_fg.png").exists():
             remove_gemini_watermark_file(layers_root / "scene_03_fg.png")
-        item_p1 = [
-            {"bg_path": str(clean_dir / "scene_01_clean.png"), "fg_path": None, "align": "left"},
-            {"bg_path": str(clean_dir / "scene_03_clean.png"), "fg_path": str(layers_root / "scene_03_fg.png"), "align": "left"},
-            {"bg_path": str(clean_dir / "scene_05_clean.png"), "fg_path": str(layers_root / "scene_05_fg.png"), "align": "center"},
-        ]
-        item_8h = [
-            {"bg_path": str(clean_dir / "scene_02_clean.png"), "fg_path": str(layers_root / "scene_02_fg.png"), "align": "right"},
-            {"bg_path": str(clean_dir / "scene_04_clean.png"), "fg_path": str(layers_root / "scene_04_fg.png"), "align": "left"},
-            {"bg_path": str(clean_dir / "scene_07_clean.png"), "fg_path": None, "align": "left"},
-        ]
+
+        def _thumb_card(si_idx: int) -> dict:
+            m = manifest[min(si_idx, len(manifest) - 1)]
+            sid = m["id"]
+            bg_clean = clean_dir / f"{sid}_clean.png"
+            fg_c = layers_root / f"{sid}_fg.png"
+            return {
+                "bg_path": str(bg_clean if bg_clean.exists() else m["bg_path"]),
+                "fg_path": str(fg_c) if fg_c.exists() else None,
+            }
+
+        item_p1 = [_thumb_card(0), _thumb_card(2), _thumb_card(4)]
+        item_8h = [_thumb_card(5), _thumb_card(3), _thumb_card(6)]
         ab1 = build_ab_package(work_dir, item_p1, title_variants_1, thumb_specs_1, logo_path=DEFAULT_LOGO, is_8h=False)
         ab8 = build_ab_package(work_dir, item_8h, title_variants_8h, thumb_specs_8h, logo_path=DEFAULT_LOGO, is_8h=True)
         print(f"[pipeline] Single Pack: {len(ab1['thumbnails'])} thumbnails -> ab_variants.json | 8H Pack: {len(ab8['thumbnails'])} thumbnails -> ab_variants_8h.json")
@@ -696,27 +1021,110 @@ def main() -> None:
         out_8h = work_dir / f"{out_mp4.stem}_8h.mp4"
         build_8h_stream(out_mp4, out_8h, target_seconds=28800)
         print(f"[pipeline] 8-Hour 2K stream ready -> {out_8h} ({out_8h.stat().st_size // 1_048_576} MB)")
+        gc.collect()
+
+    out_reel = work_dir / f"{out_mp4.stem}_reel_9x16.mp4"
+    if args.build_reel or args.build_8h:
+        build_promo_reel_9x16(
+            out_mp4,
+            out_reel,
+            song_title=song_meta.get("title", "Jai Hanuman"),
+            deity=song_meta.get("deity", "Shri Hanuman"),
+            logo_path=DEFAULT_LOGO,
+            encoder=enc,
+        )
+        print(f"[pipeline] Promo 9:16 Reel / Short ready -> {out_reel} ({out_reel.stat().st_size // 1_048_576} MB)")
+        gc.collect()
+
+    upload_state_path = work_dir / "upload_state.json"
+    upload_state: dict = json.loads(upload_state_path.read_text(encoding="utf-8")) if upload_state_path.exists() else {}
 
     if args.upload and os.environ.get("YT_REFRESH_TOKEN"):
         yt_up = SCRIPTS_DIR / "youtube_upload.py"
         ab1 = json.loads((work_dir / "ab_variants.json").read_text(encoding="utf-8"))
-        subprocess.run([
-            sys.executable, str(yt_up),
-            "--video", str(out_mp4),
-            "--title", ab1["primary_title"],
-            "--thumbnail", ab1["thumbnails"][0],
-            "--privacy", "private", "--delay-hours", "48",
-        ], check=True)
+        ab8_path = work_dir / "ab_variants_8h.json"
+        ab8 = json.loads(ab8_path.read_text(encoding="utf-8")) if ab8_path.exists() else {}
+        tags_csv = ",".join(song_meta.get("tags") or [song_meta.get("deity", "Bhajan"), "Endless Tape", "Bhakti", "2K"])
+
+        if not (upload_state.get("single") or {}).get("video_id"):
+            s_out = work_dir / "up_single.json"
+            res = _run_with_backoff(
+                [
+                    sys.executable, str(yt_up),
+                    "--video", str(out_mp4),
+                    "--title", ab1["primary_title"],
+                    "--description", song_meta.get("description", ab1["primary_title"]),
+                    "--tags", tags_csv,
+                    "--thumbnail", ab1["thumbnails"][0],
+                    "--out-json", str(s_out),
+                    "--privacy", "private", "--delay-hours", "48",
+                ],
+                label="upload Single 2K",
+                max_attempts=4,
+                base_wait_s=25.0,
+            )
+            if res.returncode != 0 or not s_out.exists():
+                raise RuntimeError(f"Single upload failed after retries: {(res.stderr or '')[-240:]}")
+            upload_state["single"] = json.loads(s_out.read_text(encoding="utf-8"))
+            upload_state_path.write_text(json.dumps(upload_state, indent=2), encoding="utf-8")
+
+        single_url = (upload_state.get("single") or {}).get("url", "")
         out_8h = work_dir / f"{out_mp4.stem}_8h.mp4"
-        if out_8h.exists():
-            ab8 = json.loads((work_dir / "ab_variants_8h.json").read_text(encoding="utf-8"))
-            subprocess.run([
-                sys.executable, str(yt_up),
-                "--video", str(out_8h),
-                "--title", ab8["primary_title"],
-                "--thumbnail", ab8["thumbnails"][0],
-                "--privacy", "private", "--delay-hours", "96",
-            ], check=True)
+        if out_8h.exists() and not (upload_state.get("stream_8h") or {}).get("video_id"):
+            s8_out = work_dir / "up_8h.json"
+            desc_8h = (
+                f"8 HOURS NON-STOP 2K STREAM | {ab8.get('primary_title', '')}\n\n"
+                f"▶ Watch Short Full Song: {single_url}\n\n"
+                + song_meta.get("description", "")
+            )
+            res = _run_with_backoff(
+                [
+                    sys.executable, str(yt_up),
+                    "--video", str(out_8h),
+                    "--title", ab8.get("primary_title", f"8 HOURS {out_mp4.stem}"),
+                    "--description", desc_8h[:5000],
+                    "--tags", tags_csv,
+                    "--thumbnail", (ab8.get("thumbnails") or [ab1["thumbnails"][0]])[0],
+                    "--out-json", str(s8_out),
+                    "--privacy", "private", "--delay-hours", "96",
+                ],
+                label="upload 8H Stream",
+                max_attempts=4,
+                base_wait_s=30.0,
+            )
+            if res.returncode == 0 and s8_out.exists():
+                upload_state["stream_8h"] = json.loads(s8_out.read_text(encoding="utf-8"))
+                upload_state_path.write_text(json.dumps(upload_state, indent=2), encoding="utf-8")
+
+        if out_reel.exists() and not (upload_state.get("reel") or {}).get("video_id"):
+            sr_out = work_dir / "up_reel.json"
+            reel_desc = (
+                f"GO WATCH FULL 2K SONG ▶ {single_url}\n"
+                f"8-Hour Bhakti Stream ▶ {(upload_state.get('stream_8h') or {}).get('url', '')}\n\n"
+                f"#Shorts #{song_meta.get('deity', 'Bhakti').replace(' ', '')} #EndlessTape"
+            )
+            res = _run_with_backoff(
+                [
+                    sys.executable, str(yt_up),
+                    "--video", str(out_reel),
+                    "--title", f"SONG OUT NOW | {song_meta.get('title', 'Bhakti')} #Shorts"[:100],
+                    "--description", reel_desc[:5000],
+                    "--tags", tags_csv + ",Shorts",
+                    "--out-json", str(sr_out),
+                    "--privacy", "private", "--delay-hours", "50",
+                ],
+                label="upload Promo Reel Short",
+                max_attempts=4,
+                base_wait_s=20.0,
+            )
+            if res.returncode == 0 and sr_out.exists():
+                upload_state["reel"] = json.loads(sr_out.read_text(encoding="utf-8"))
+                upload_state_path.write_text(json.dumps(upload_state, indent=2), encoding="utf-8")
+
+    ab1_d = json.loads((work_dir / "ab_variants.json").read_text(encoding="utf-8")) if (work_dir / "ab_variants.json").exists() else {}
+    ab8_d = json.loads((work_dir / "ab_variants_8h.json").read_text(encoding="utf-8")) if (work_dir / "ab_variants_8h.json").exists() else {}
+    kit_p = build_community_post_kit(work_dir, song_meta, ab1_d, ab8_d, upload_state)
+    print(f"[pipeline] Community Post Kit ready -> {kit_p} & community_post.txt")
 
 
 if __name__ == "__main__":

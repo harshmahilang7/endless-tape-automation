@@ -1,13 +1,12 @@
 """Modern 2K Mythological Hinglish Lyrical & 2.5D Compositor (Wahi Abhimanyu / Wahi Ravan Style).
 
 Key Features:
-  - Hinglish Lyrics synced directly to Whisper vocal timestamps via phonetic/LLM match
-  - Modern condensed display typography ('Bebas Neue' / 'Impact') BEHIND separated foreground layer
-  - Clean white/gold serif Hinglish lyric sub-lines ('Cinzel' / 'Georgia') opposite character
-  - True Zoom-In (text/detail push) -> Zoom-Out (wide character reveal) camera choreography
-  - Supports both gflow `image layers` RGBA splits (0 credits) AND `veo-lite` i2v clips (when credits > 100)
-  - Zero old-fashioned falling dots; optional damped beat shake ONLY on chorus transitions
-  - Reverse-alpha Gemini watermark removal + Top-Right Endless Tape logo
+  - Hinglish Lyrics synced directly to Whisper vocal timestamps via phonetic/DP alignment
+  - CV Blank-Space Layout Engine (`layout_analyzer.py`): automatically finds readable sky/mist pockets,
+    scales font sizes dynamically, and never buries display text behind solid rock/face layers
+  - True Subpixel Smooth Camera Zoom-In <-> Zoom-Out pans via `cv2.warpAffine` (ZERO earthquake shake!)
+  - Supports both `gflow image layers` RGBA transparent planes (0 credits) & `veo-lite` AI clips
+  - Zero old-fashioned falling dots; rounded vignette matte + Top-Right Endless Tape logo
 """
 
 from __future__ import annotations
@@ -24,6 +23,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
+
+from layout_analyzer import analyze_video_scene_layout
 
 W, H = 2560, 1440
 FPS = 30
@@ -42,9 +43,9 @@ def _sample_scene_accent_bgr(img_bgr: np.ndarray) -> tuple[int, int, int]:
 
 
 def _render_hinglish_cards(
-    items: list[tuple[str, tuple[int, int, int], bool, int, str]],
+    items: list[tuple[str, tuple[int, int, int], bool, int, str, int, bool]],
 ) -> list[np.ndarray]:
-    """Render ultra-modern Hinglish display & lyric typography via headless Chromium."""
+    """Render ultra-modern Hinglish display & lyric typography via headless Chromium with dynamic sizing."""
     from playwright.sync_api import sync_playwright
 
     out_cards: list[np.ndarray] = []
@@ -59,29 +60,38 @@ def _render_hinglish_cards(
         if browser is None:
             raise RuntimeError("No Chromium/Chrome/Edge found.")
 
-        page = browser.new_page(viewport={"width": 2300, "height": 700}, device_scale_factor=1)
-        for text, accent_bgr, is_hero, max_w, align in items:
+        page = browser.new_page(viewport={"width": 2300, "height": 760}, device_scale_factor=1)
+        for text, accent_bgr, is_hero, max_w, align, font_px, is_bright_bg in items:
             ab, ag, ar = accent_bgr
             safe_txt = html.escape(text.upper() if is_hero else text)
             if is_hero:
-                # Massive ultra-tall condensed typography matching Wahi Abhimanyu behind character
-                css = f"""
-                  display:inline-block; max-width:{max_w}px; padding:24px 36px;
-                  font-family: 'Impact', 'Anton', 'Arial Narrow', 'Bebas Neue', 'DejaVu Sans Condensed', sans-serif;
-                  font-weight: 900; font-size: 250px; line-height: 0.94;
-                  letter-spacing: 8px; text-align: {align};
-                  color: rgba({min(255, ar + 50)}, {min(255, ag + 35)}, {max(60, ab)}, 0.88);
-                  text-shadow: 0 12px 44px rgba(0,0,0,0.85), 0 0 52px rgba({ar},{ag},{ab},0.45);
-                """
-            else:
-                # Crisp modern white serif Hinglish lyric sub-lines (clean high-contrast readability)
+                # ZERO dark bottom drop-shadow (eliminates dark line/smudge below text over white/sky areas!)
+                if is_bright_bg:
+                    grad = "linear-gradient(180deg, #FFEFBA 0%, #FF8C1A 52%, #9B111E 100%)"
+                    shd = "none"
+                else:
+                    grad = f"linear-gradient(180deg, #FFFFFF 0%, #FFE082 55%, rgb({min(255, ar + 30)}, {max(65, ag)}, {max(35, ab)}) 100%)"
+                    shd = f"drop-shadow(0 0 18px rgba({ar},{ag},{ab},0.42))"
                 css = f"""
                   display:inline-block; max-width:{max_w}px; padding:20px 30px;
+                  font-family: 'Impact', 'Anton', 'Arial Narrow', 'Bebas Neue', 'DejaVu Sans Condensed', sans-serif;
+                  font-weight: 900; font-size: {font_px}px; line-height: 0.94;
+                  letter-spacing: 6px; text-align: {align};
+                  background: {grad};
+                  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+                  filter: {shd};
+                """
+            else:
+                # Crisp 1.5px dark keyline only — zero dark radial smudge or wide blur around white sky areas
+                css = f"""
+                  display:inline-block; max-width:{max_w}px; padding:18px 26px;
                   font-family: 'Georgia', 'Liberation Serif', 'Times New Roman', 'DejaVu Serif', serif;
-                  font-weight: 700; font-size: 62px; line-height: 1.32;
-                  letter-spacing: 1.5px; text-align: {align};
+                  font-weight: 700; font-size: {font_px}px; line-height: 1.30;
+                  letter-spacing: 1.3px; text-align: {align};
                   color: #FFFDF7;
-                  text-shadow: 0 3px 6px rgba(0,0,0,0.95), 0 8px 26px rgba(0,0,0,0.95), 0 0 20px rgba({ar},{ag},{ab},0.35);
+                  -webkit-text-stroke: 1.5px rgba(12, 8, 6, 0.86);
+                  paint-order: stroke fill;
+                  text-shadow: 0 1px 2px rgba(0,0,0,0.62);
                 """
             doc = f"""<!doctype html><html><head><meta charset="utf-8"><style>
             html, body {{ margin:0; padding:0; background:transparent; }}
@@ -137,6 +147,19 @@ def _alpha_blit(canvas: np.ndarray, overlay: np.ndarray | tuple, x: int, y: int,
     roi[:] = cv2.blendLinear(src_c, roi, a_sub, np.float32(1.0) - a_sub)
 
 
+def _warp_bg_subpixel(src_bgr: np.ndarray, cx_norm: float, cy_norm: float, zoom: float) -> np.ndarray:
+    """Floating-point subpixel zoom & pan into (W, H) via cv2.warpAffine (zero integer staircase jitter)."""
+    sh, sw = src_bgr.shape[:2]
+    view_w = max(32.0, (sw * 0.90) / zoom)
+    view_h = max(18.0, (sh * 0.90) / zoom)
+    vx0 = max(0.0, min(sw - view_w, cx_norm * sw - view_w * 0.5))
+    vy0 = max(0.0, min(sh - view_h, cy_norm * sh - view_h * 0.5))
+    sx = W / view_w
+    sy = H / view_h
+    M = np.array([[sx, 0.0, -vx0 * sx], [0.0, sy, -vy0 * sy]], dtype=np.float32)
+    return cv2.warpAffine(src_bgr, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
 def _blit_parallax_rgba(
     canvas: np.ndarray,
     prepped: tuple[np.ndarray, np.ndarray, tuple[int, int, int, int]],
@@ -147,31 +170,34 @@ def _blit_parallax_rgba(
     offset_y_frac: float,
     opacity: float = 1.0,
 ) -> None:
-    """Fast O(1) bbox-intersecting Z-parallax composite via C++ cv2.blendLinear."""
+    """Subpixel floating-point Z-parallax composite via warpAffine + C++ cv2.blendLinear (zero shake)."""
     if opacity <= 0.01:
         return
     bgr, alpha_f, (bx0, by0, bx1, by1) = prepped
     if bx1 <= bx0 or by1 <= by0:
         return
     sh, sw = bgr.shape[:2]
-    view_w = max(32, int(sw * 0.88 / zoom))
-    view_h = max(18, int(sh * 0.88 / zoom))
-    vx0 = max(0, min(sw - view_w, int(cx_norm * sw - view_w * 0.5 + offset_x_frac * sw)))
-    vy0 = max(0, min(sh - view_h, int(cy_norm * sh - view_h * 0.5 + offset_y_frac * sh)))
+    view_w = max(32.0, (sw * 0.90) / zoom)
+    view_h = max(18.0, (sh * 0.90) / zoom)
+    vx0 = max(0.0, min(sw - view_w, cx_norm * sw - view_w * 0.5 + offset_x_frac * sw))
+    vy0 = max(0.0, min(sh - view_h, cy_norm * sh - view_h * 0.5 + offset_y_frac * sh))
     vx1, vy1 = vx0 + view_w, vy0 + view_h
 
-    ix0, iy0 = max(vx0, bx0), max(vy0, by0)
-    ix1, iy1 = min(vx1, bx1), min(vy1, by1)
-    if ix0 >= ix1 or iy0 >= iy1:
+    if vx1 <= bx0 or vx0 >= bx1 or vy1 <= by0 or vy0 >= by1:
         return
 
-    dx0 = int(round((ix0 - vx0) * W / view_w))
-    dy0 = int(round((iy0 - vy0) * H / view_h))
-    dx1 = max(dx0 + 2, min(W, int(round((ix1 - vx0) * W / view_w))))
-    dy1 = max(dy0 + 2, min(H, int(round((iy1 - vy0) * H / view_h))))
+    sx = W / view_w
+    sy = H / view_h
+    dx0 = max(0, min(W - 2, int(math.floor((max(vx0, float(bx0)) - vx0) * sx))))
+    dy0 = max(0, min(H - 2, int(math.floor((max(vy0, float(by0)) - vy0) * sy))))
+    dx1 = max(dx0 + 2, min(W, int(math.ceil((min(vx1, float(bx1)) - vx0) * sx))))
+    dy1 = max(dy0 + 2, min(H, int(math.ceil((min(vy1, float(by1)) - vy0) * sy))))
     tw, th = dx1 - dx0, dy1 - dy0
-    src_c = cv2.resize(bgr[iy0:iy1, ix0:ix1], (tw, th), interpolation=cv2.INTER_LINEAR)
-    a_sub = cv2.resize(alpha_f[iy0:iy1, ix0:ix1], (tw, th), interpolation=cv2.INTER_LINEAR)
+
+    # Warp directly into tight output box (dx0..dx1, dy0..dy1) with exact subpixel continuity
+    M = np.array([[sx, 0.0, -vx0 * sx - dx0], [0.0, sy, -vy0 * sy - dy0]], dtype=np.float32)
+    src_c = cv2.warpAffine(bgr, M, (tw, th), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0))
+    a_sub = cv2.warpAffine(alpha_f, M, (tw, th), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0.0)
     if opacity < 0.999:
         a_sub = a_sub * np.float32(opacity)
     roi = canvas[dy0:dy1, dx0:dx1]
@@ -257,10 +283,11 @@ def build_modern_video(
         logo_size = (logo_bgra.shape[1], logo_bgra.shape[0])
         logo_prepped = _prep_rgba(logo_bgra)
 
-    # Pre-load backgrounds/videos and pre-split transparent foreground layers ONCE
+    # Pre-load backgrounds/videos, run CV blank-space layout analysis, & prep RGBA layers
     loaded_scenes = []
     accents = []
     tints = []
+    scene_layouts = []
     for sc in scenes_manifest:
         fg_arr = None
         if sc.get("fg_path") and Path(sc["fg_path"]).exists():
@@ -282,26 +309,30 @@ def build_modern_video(
                 ok, vf = cap.read()
                 if not ok:
                     break
-                # Trim subtle corner 'Veo' watermark safely while keeping 16:9 composition at native ~720p size
                 vh, vw = vf.shape[:2]
                 vframes.append(vf[int(vh * 0.02):int(vh * 0.945), int(vw * 0.028):int(vw * 0.953)].copy())
             cap.release()
-            # Ping-pong for seamless continuous video loop without hard jump
             if len(vframes) > 2:
                 vframes = vframes + vframes[-2:0:-1]
             sample_im = vframes[0] if vframes else np.zeros((720, 1280, 3), dtype=np.uint8)
             acc = _sample_scene_accent_bgr(sample_im)
+            lay = analyze_video_scene_layout(sample_im, sc["hero_word"], None)
             loaded_scenes.append({"kind": "video", "frames": vframes, "fg": fg_arr, "props": prop_arrs, **sc})
         else:
             bg_raw = cv2.imread(str(sc["bg_path"]))
             acc = _sample_scene_accent_bgr(bg_raw)
             bh_n, bw_n = bg_raw.shape[:2]
+            fg_alpha_combined = None
+            if fg_arr is not None:
+                fg_alpha_combined = cv2.resize(fg_arr[1], (bw_n, bh_n), interpolation=cv2.INTER_LINEAR)
+                for p_tup in prop_arrs:
+                    pa = cv2.resize(p_tup[1], (bw_n, bh_n), interpolation=cv2.INTER_LINEAR)
+                    fg_alpha_combined = np.maximum(fg_alpha_combined, pa)
+            lay = analyze_video_scene_layout(bg_raw, sc["hero_word"], fg_alpha_combined)
+
             if fg_arr is not None:
                 # Erase foreground/prop silhouettes cleanly from bg so parallax zoom NEVER shows double-head ghosting!
-                union_m = (fg_arr[1] > 0.08).astype(np.uint8)
-                for p_tup in prop_arrs:
-                    pa = cv2.resize(p_tup[1], (bw_n, bh_n), interpolation=cv2.INTER_NEAREST)
-                    union_m = np.maximum(union_m, (pa > 0.08).astype(np.uint8))
+                union_m = (fg_alpha_combined > 0.08).astype(np.uint8)
                 mask_s = cv2.resize(union_m * 255, (512, 288), interpolation=cv2.INTER_NEAREST)
                 mask_s = cv2.dilate(mask_s, np.ones((15, 15), np.uint8), iterations=1)
                 bg_s = cv2.resize(bg_raw, (512, 288), interpolation=cv2.INTER_AREA)
@@ -314,23 +345,35 @@ def build_modern_video(
             vig_native = _vignette_array(bw_n, bh_n)
             bg_vig = np.clip(bg_raw.astype(np.float32) * vig_native, 0, 255).astype(np.uint8)
             loaded_scenes.append({"kind": "image", "bg": bg_vig, "fg": fg_arr, "props": prop_arrs, **sc})
+
+        scene_layouts.append(lay)
         accents.append(acc)
         tints.append(np.full((H, W, 3), acc, dtype=np.uint8))
+        h_l, s_l = lay["hero"], lay["subtitle"]
+        print(
+            f"[layout] {sc.get('id', '?')}: hero='{sc['hero_word']}' zone={h_l['zone']} px={h_l['font_px']} "
+            f"behind_fg={h_l['behind_fg']} (occ={h_l['fg_occ']:.2f}) | sub={s_l['zone']} px={s_l['font_px']} backdrop={s_l['needs_backdrop']}"
+        )
 
-    # Render Hinglish Hero Banners & Synced Lyric Cards via Chromium
-    render_jobs: list[tuple[str, tuple[int, int, int], bool, int, str]] = [
-        (scenes_manifest[i]["hero_word"], accents[i], True, 2100, "center")
-        for i in range(n_scenes)
-    ]
+    # Render Hinglish Hero Banners & Synced Lyric Cards via Chromium with CV blank-space metrics
+    render_jobs: list[tuple[str, tuple[int, int, int], bool, int, str, int, bool]] = []
+    for i in range(n_scenes):
+        hl = scene_layouts[i]["hero"]
+        max_px = int(round((hl["x1"] - hl["x0"]) * W))
+        render_jobs.append((scenes_manifest[i]["hero_word"], accents[i], True, max(420, max_px), hl["align"], hl["font_px"], bool(hl["luma"] > 0.48)))
+
+    ev_scene_idx: list[int] = []
     for ev in lyric_events:
         mid_t = 0.5 * (ev["start"] + ev["end"])
         si = min(n_scenes - 1, int(mid_t / scene_dur))
-        layout = scenes_manifest[si].get("layout", "center")
-        al = "center" if layout == "center" else ("left" if layout == "right" else "right")
-        render_jobs.append((ev["text"], accents[si], False, 1020, al))
+        ev_scene_idx.append(si)
+        sl = scene_layouts[si]["subtitle"]
+        max_px = int(round((sl["x1"] - sl["x0"]) * W))
+        render_jobs.append((ev["text"], accents[si], False, max(680, max_px), sl["align"], sl["font_px"], sl["needs_backdrop"]))
 
     cards = _render_hinglish_cards(render_jobs)
-    hero_cards = cards[:n_scenes]
+    hero_cards = [_prep_rgba(c) for c in cards[:n_scenes]]
+    hero_shapes = [(c.shape[1], c.shape[0]) for c in cards[:n_scenes]]
     lyric_cards = [_prep_rgba(c) for c in cards[n_scenes:]]
     lyric_shapes = [(c.shape[1], c.shape[0]) for c in cards[n_scenes:]]
 
@@ -360,16 +403,9 @@ def build_modern_video(
             s_t = t - si * scene_dur
             s_frac = min(1.0, s_t / scene_dur)
 
-            # Kinetic Multi-Waypoint Zoom-In <-> Zoom-Out Camera Choreography (panning across random/varied focal regions)
+            # Smooth Multi-Waypoint Zoom-In <-> Zoom-Out Camera Choreography (ZERO shake!)
             cam_pts = sc.get("camera_waypoints") or _DEFAULT_CAMERA_PATHS[si % len(_DEFAULT_CAMERA_PATHS)]
             cx_norm, cy_norm, bg_zoom = _eval_camera_path(cam_pts, s_frac)
-
-            # Optional tiny damped micro-shake ONLY on dramatic scene cut (when beat_shake=True)
-            sx, sy = 0, 0
-            if sc.get("beat_shake") and s_t < 0.35:
-                decay = (1.0 - s_t / 0.35) ** 2
-                sx = int(6 * decay * math.sin(2 * math.pi * 18 * s_t))
-                sy = int(4 * decay * math.cos(2 * math.pi * 15 * s_t))
 
             if sc["kind"] == "video" and sc["frames"]:
                 v_idx = int((s_t * FPS) % len(sc["frames"]))
@@ -377,84 +413,79 @@ def build_modern_video(
             else:
                 src_bg = sc["bg"]
 
-            sh_b, sw_b = src_bg.shape[:2]
-            cw_c = max(32, int(sw_b * 0.88 / bg_zoom))
-            ch_c = max(18, int(sh_b * 0.88 / bg_zoom))
-            dx = max(0, min(sw_b - cw_c, int(cx_norm * sw_b - cw_c * 0.5) + int(sx * sw_b / W)))
-            dy = max(0, min(sh_b - ch_c, int(cy_norm * sh_b - ch_c * 0.5) + int(sy * sh_b / H)))
-            frame = cv2.resize(src_bg[dy:dy + ch_c, dx:dx + cw_c], (W, H), interpolation=cv2.INTER_LINEAR)
+            frame = _warp_bg_subpixel(src_bg, cx_norm, cy_norm, bg_zoom)
 
             # Soft cross-dissolve warm glow bloom on scene switch (first 0.35s)
             if s_t < 0.35:
                 fl = (1.0 - s_t / 0.35) ** 2 * 0.28
                 frame = cv2.addWeighted(frame, 1.0 - fl, tints[si], fl, 0)
 
-            layout = sc.get("layout", "center")
+            lay = scene_layouts[si]
+            hl = lay["hero"]
+            sl = lay["subtitle"]
 
-            # Layer 2: Giant Modern Condensed Hinglish Display Text (placed BEHIND separated fg layer!)
-            h_card = hero_cards[si]
-            # Text scales subtly inverse to camera zoom-out for kinetic entrance pop
-            t_scale = 0.88 + 0.14 * min(1.0, s_t / 1.8)
-            hw_s, hh_s = max(10, int(h_card.shape[1] * t_scale)), max(10, int(h_card.shape[0] * t_scale))
-            h_res = cv2.resize(h_card, (hw_s, hh_s), interpolation=cv2.INTER_LINEAR)
-            if sc.get("fg") is None:
-                # Full video clip: keep atmospheric header high and subtle so subject stays unobstructed
-                hx = (W - hw_s) // 2 + int((0.5 - cx_norm) * 110)
-                hy = int(H * 0.15) - hh_s // 2 + int((0.5 - cy_norm) * 40)
-                _alpha_blit(frame, h_res, hx, hy, opacity=min(0.45, s_t * 1.6))
-            else:
-                if layout == "center":
-                    hx = (W - hw_s) // 2 + int((0.5 - cx_norm) * 140)
-                    hy = int(H * 0.24) - hh_s // 2 + int((0.5 - cy_norm) * 70)
-                elif layout == "right":
-                    hx = 100 + int((0.5 - cx_norm) * 90)
-                    hy = int(H * 0.34) - hh_s // 2 + int((0.5 - cy_norm) * 60)
+            def _blit_hero_banner() -> None:
+                hw_b, hh_b = hero_shapes[si]
+                if hl["align"] == "center":
+                    hx = int(round(0.5 * (hl["x0"] + hl["x1"]) * W)) - hw_b // 2
+                elif hl["align"] == "left":
+                    hx = int(round(hl["x0"] * W))
                 else:
-                    hx = W - hw_s - 100 + int((0.5 - cx_norm) * 90)
-                    hy = int(H * 0.34) - hh_s // 2 + int((0.5 - cy_norm) * 60)
-                _alpha_blit(frame, h_res, hx, hy, opacity=min(0.88, s_t * 2.2))
+                    hx = int(round(hl["x1"] * W)) - hw_b
+                hx += int(round((0.5 - cx_norm) * 70))
+                hy = int(round(hl["y0"] * H)) + int(round((0.5 - cy_norm) * 35))
+                hx = max(24, min(W - hw_b - 24, hx))
+                hy = max(24, min(H - hh_b - 24, hy))
+                op = min(0.95 if hl["behind_fg"] else 0.86, s_t * 2.4)
+                _alpha_blit(frame, hero_cards[si], hx, hy, opacity=op)
 
-            # Layer 3: Cohesive Foreground Layer (from gflow image layers - 0 credits, zero white fringe!)
+            # Draw Hero Word BEHIND foreground ONLY when CV confirmed <= 24% occlusion (peeking cleanly!)
+            if hl["behind_fg"]:
+                _blit_hero_banner()
+
+            # Layer 3: Cohesive Foreground Layer (subpixel warp, gentle 2% depth ratio to prevent ridge seams)
             if sc.get("fg") is not None:
                 _blit_parallax_rgba(
-                    frame, sc["fg"], cx_norm, cy_norm, bg_zoom * 1.045,
-                    (cx_norm - 0.5) * 0.014 + sx / float(W),
-                    (cy_norm - 0.5) * 0.014 + sy / float(H),
+                    frame, sc["fg"], cx_norm, cy_norm, bg_zoom * 1.022,
+                    (cx_norm - 0.5) * 0.008,
+                    (cy_norm - 0.5) * 0.008,
                     opacity=1.0,
                 )
 
-            # Layer 3b: Independent Transparent RGBA Props (Gada/Aura/Objects at closer 1.072x Z-depth!)
+            # Layer 3b: Independent Transparent RGBA Props (smooth steady parallax, ZERO oscillation shake!)
             for pi, pr in enumerate(sc.get("props") or []):
                 _blit_parallax_rgba(
                     frame, pr, cx_norm, cy_norm, bg_zoom * (1.072 + 0.015 * pi),
-                    (cx_norm - 0.5) * 0.022 + 0.005 * math.sin(s_t * 1.4 + pi) + sx / float(W),
-                    (cy_norm - 0.5) * 0.021 + 0.005 * math.cos(s_t * 1.1 + pi) + sy / float(H),
+                    (cx_norm - 0.5) * 0.022,
+                    (cy_norm - 0.5) * 0.021,
                     opacity=min(1.0, s_t * 2.5),
                 )
 
-            # Layer 4: Synced Hinglish Lyrics Foreground (only visible during exact Whisper window)
+            if not hl["behind_fg"]:
+                _blit_hero_banner()
+
+            # Layer 4: Synced Hinglish Lyrics in CV-verified calm blank pocket (always 100% readable)
             while cur_l < len(lyric_events) - 1 and t > lyric_events[cur_l]["end"]:
                 cur_l += 1
             ev = lyric_events[cur_l]
             if ev["start"] <= t <= ev["end"]:
                 lt = t - ev["start"]
-                ldur = max(0.8, ev["end"] - ev["start"])
                 fin = min(1.0, lt / 0.28)
                 fout = min(1.0, max(0.0, (ev["end"] - t) / 0.24))
                 lop = min(fin, fout)
-                # Subtle slide-up reveal
-                l_dy = int((1.0 - (1.0 - fin) ** 3) * -28) + 28
+                l_dy = int((1.0 - (1.0 - fin) ** 3) * -22) + 22
                 lc = lyric_cards[cur_l]
                 lw_c, lh_c = lyric_shapes[cur_l]
-                if layout == "center":
-                    lx = (W - lw_c) // 2
-                    ly = H - lh_c - 90 + l_dy
-                elif layout == "right":
-                    lx = 105
-                    ly = int(H * 0.62) - lh_c // 2 + l_dy
+                esl = scene_layouts[ev_scene_idx[cur_l]]["subtitle"]
+                if esl["align"] == "center":
+                    lx = int(round(0.5 * (esl["x0"] + esl["x1"]) * W)) - lw_c // 2
+                elif esl["align"] == "left":
+                    lx = int(round(esl["x0"] * W))
                 else:
-                    lx = W - lw_c - 105
-                    ly = int(H * 0.62) - lh_c // 2 + l_dy
+                    lx = int(round(esl["x1"] * W)) - lw_c
+                ly = int(round(esl["y0"] * H)) + l_dy
+                lx = max(36, min(W - lw_c - 36, lx))
+                ly = max(36, min(H - lh_c - 36, ly))
                 _alpha_blit(frame, lc, lx, ly, opacity=lop)
 
             # Layer 5: Cinematic Rounded Frame + Top-Right Endless Tape Logo (no old-fashioned falling dots!)

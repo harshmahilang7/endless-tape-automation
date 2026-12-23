@@ -6,6 +6,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import time
 from pathlib import Path
 
 import requests
@@ -54,10 +55,20 @@ def _resumable_upload(yt, video_path: Path, body: dict) -> str:
     media = MediaFileUpload(str(video_path), chunksize=10 * 1024 * 1024, resumable=True)
     req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
     resp = None
+    chunk_retries = 0
     while resp is None:
-        status, resp = req.next_chunk()
-        if status:
-            print(f"[upload] {video_path.name}: {int(status.progress() * 100)}%")
+        try:
+            status, resp = req.next_chunk()
+            chunk_retries = 0
+            if status:
+                print(f"[upload] {video_path.name}: {int(status.progress() * 100)}%")
+        except Exception as exc:
+            chunk_retries += 1
+            if chunk_retries > 6:
+                raise
+            wait_s = min(90, 10 * (2 ** (chunk_retries - 1)))
+            print(f"[upload] Transient error ({exc}); waiting {wait_s}s and resuming from last chunk...")
+            time.sleep(wait_s)
     return resp["id"]
 
 
@@ -145,6 +156,7 @@ def main() -> None:
     parser.add_argument("--description", default="")
     parser.add_argument("--tags", default="", help="Comma-separated tags")
     parser.add_argument("--thumbnail", default="", help="Optional custom JPEG/PNG thumbnail path")
+    parser.add_argument("--out-json", default="", help="Optional JSON path to save uploaded video_id and url")
     parser.add_argument("--privacy", choices=["private", "unlisted", "public"], default="private")
     args = parser.parse_args()
 
@@ -164,11 +176,20 @@ def main() -> None:
         }
         vid = _resumable_upload(yt, Path(args.video), body)
         if args.thumbnail and Path(args.thumbnail).exists():
-            try:
-                yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(args.thumbnail))).execute()
-            except Exception as exc:
-                print(f"[upload] Warning: thumbnail upload failed: {exc}")
-        print(f"[upload] Completed: {json.dumps({'video_id': vid})}")
+            for th_try in range(1, 4):
+                try:
+                    yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(args.thumbnail))).execute()
+                    break
+                except Exception as exc:
+                    if th_try >= 3:
+                        print(f"[upload] Warning: thumbnail upload failed: {exc}")
+                    else:
+                        print(f"[upload] Thumbnail retry {th_try}/3 after 10s ({exc})")
+                        time.sleep(10)
+        out_info = {"video_id": vid, "url": f"https://www.youtube.com/watch?v={vid}"}
+        if args.out_json:
+            Path(args.out_json).write_text(json.dumps(out_info, indent=2), encoding="utf-8")
+        print(f"[upload] Completed: {json.dumps(out_info)}")
         return
 
     work = Path(args.work_dir)

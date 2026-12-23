@@ -13,7 +13,7 @@ from typing import Any, Callable
 
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-DEFAULT_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+DEFAULT_MODELS = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"]
 
 
 def load_groq_keys() -> list[str]:
@@ -106,7 +106,7 @@ def call_groq_complete_json(
     base_wait_s: float = 15.0,
     max_wait_s: float = 180.0,
     temperature: float = 0.7,
-    max_tokens: int = 4096,
+    max_tokens: int = 8192,
 ) -> dict[str, Any]:
     """Call Groq with checkpoint resume, rate-limit sleep, and strict completeness rejection retries.
 
@@ -135,17 +135,21 @@ def call_groq_complete_json(
     model_list = models or DEFAULT_MODELS
     last_err = ""
     repair_note = ""
+    active_keys = list(keys)
 
     for attempt in range(max_attempts):
-        key = keys[attempt % len(keys)]
-        model = model_list[min(attempt // len(keys), len(model_list) - 1)]
+        if not active_keys:
+            raise RuntimeError(f"All Groq keys invalid/revoked: {last_err}")
+        key = active_keys[attempt % len(active_keys)]
+        model = model_list[min(attempt // max(1, len(active_keys)), len(model_list) - 1)]
         cur_user = user_prompt if not repair_note else f"{user_prompt}\n\nIMPORTANT FIX FROM PREVIOUS ATTEMPT: {repair_note}"
         payload = {
             "model": model,
             "temperature": temperature,
             "max_tokens": max_tokens,
+            "response_format": {"type": "json_object"},
             "messages": [
-                {"role": "system", "content": system_prompt + "\nReturn ONLY raw valid json (no markdown fence, no truncation)."},
+                {"role": "system", "content": system_prompt + "\nReturn ONLY raw valid json (concise valid syntax, no markdown fence, no truncation)."},
                 {"role": "user", "content": cur_user},
             ],
         }
@@ -177,20 +181,29 @@ def call_groq_complete_json(
             last_err = f"HTTP {exc.code}: {err_body[:240]}"
             retry_after = _parse_reset_seconds(exc.headers)
             wait_s = min(max_wait_s, max(retry_after + 2.0 if retry_after else 0.0, base_wait_s * (1.6 ** attempt)))
-            if exc.code in (429, 500, 502, 503, 504):
-                print(f"[groq] Rate/server pause ({exc.code}) on attempt {attempt + 1}/{max_attempts}; sleeping {wait_s:.1f}s to resume...")
-                time.sleep(wait_s)
-            elif exc.code in (401, 403):
-                print(f"[groq] Key error ({exc.code}) on attempt {attempt + 1}; rotating/waiting {wait_s:.1f}s...")
+            if exc.code == 401:
+                print(f"[groq] Dropping invalid/revoked key #{(attempt % len(active_keys)) + 1} (HTTP 401); rotating immediately...")
+                active_keys.remove(key)
+                continue
+            elif exc.code in (429, 500, 502, 503, 504):
+                # Rotate to another model right away on first 429 if available (separate Groq TPM bucket), else sleep & retry!
+                if exc.code == 429 and attempt + 1 < len(model_list) * len(active_keys):
+                    short_wait = min(8.0, wait_s)
+                    print(f"[groq] Model {model} rate-limited (429); rotating after {short_wait:.1f}s cooldown...", flush=True)
+                    time.sleep(short_wait)
+                else:
+                    print(f"[groq] Rate/server pause ({exc.code}) on attempt {attempt + 1}/{max_attempts}; sleeping {wait_s:.1f}s to resume...", flush=True)
+                    time.sleep(wait_s)
+            elif exc.code == 403:
+                print(f"[groq] Key quota/auth pause ({exc.code}) on attempt {attempt + 1}; sleeping {wait_s:.1f}s...")
                 time.sleep(wait_s)
             else:
-                print(f"[groq] HTTP {exc.code} ({err_body[:160]}); retrying next model/attempt after {min(15.0, wait_s):.1f}s...")
-                time.sleep(min(15.0, wait_s))
+                print(f"[groq] HTTP {exc.code} ({err_body[:160]}); retrying next model/attempt after 3.0s...")
+                time.sleep(3.0)
         except Exception as exc:
             last_err = str(exc)
-            wait_s = min(max_wait_s, base_wait_s * (1.5 ** attempt))
-            print(f"[groq] Attempt {attempt + 1}/{max_attempts} failed ({last_err}); sleeping {wait_s:.1f}s before resume...")
-            time.sleep(wait_s)
+            print(f"[groq] Attempt {attempt + 1}/{max_attempts} failed ({last_err}); retrying after 4.0s...")
+            time.sleep(4.0)
 
     raise RuntimeError(f"Groq failed to return complete valid output after {max_attempts} attempts: {last_err}")
 
@@ -215,13 +228,23 @@ def validate_seo_pack(pack: dict[str, Any]) -> tuple[bool, str]:
 def validate_hinglish_song_pack(pack: dict[str, Any], min_scenes: int = 8) -> tuple[bool, str]:
     """Validate dynamic Hinglish song + 8-scene visual pack has full lyrics and scene prompts."""
     title = str(pack.get("title", "")).strip()
-    lyrics = str(pack.get("lyrics", "")).strip()
+    raw_lyrics = pack.get("lyrics", "")
+    if isinstance(raw_lyrics, list):
+        raw_lyrics = "\n".join(str(x).strip() for x in raw_lyrics if str(x).strip())
+        pack["lyrics"] = raw_lyrics
+    elif isinstance(raw_lyrics, str) and "\n" not in raw_lyrics.strip() and len(raw_lyrics.split()) >= 70:
+        # Recover if model returned single-line lyrics separated by | or ; or [Section] tags
+        expanded = re.sub(r"\s*(\[[A-Za-z0-9 _-]+\])\s*", r"\n\1\n", raw_lyrics)
+        expanded = re.sub(r"\s*[|;]\s*", "\n", expanded).strip()
+        raw_lyrics = expanded
+        pack["lyrics"] = raw_lyrics
+    lyrics = str(raw_lyrics).strip()
     hero_words = pack.get("hero_words") or []
     scenes = pack.get("scenes") or []
     lyric_lines = [ln for ln in lyrics.splitlines() if ln.strip() and not ln.strip().startswith("[")]
     if len(title) < 10:
         return False, "missing title"
-    if len(lyric_lines) < 12 or len(lyrics.split()) < 70:
+    if (len(lyric_lines) < 10 and len(lyrics.split()) < 85) or len(lyrics.split()) < 70:
         return False, f"lyrics incomplete ({len(lyric_lines)} lines, {len(lyrics.split())} words)"
     if not isinstance(hero_words, list) or len(hero_words) < 4:
         return False, "hero_words < 4"
