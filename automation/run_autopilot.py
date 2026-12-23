@@ -31,25 +31,34 @@ def main() -> None:
     parser.add_argument("--encoder", choices=["auto", "nvenc", "cpu"], default="auto")
     parser.add_argument("--strict-gflow", action="store_true")
     parser.add_argument("--skip-upload", action="store_true")
+    parser.add_argument("--use-staged", action="store_true", help="Use pre-generated local visuals in work_staged/")
     parser.add_argument("--work-dir", default=str(ROOT / "work"))
     args = parser.parse_args()
 
     work_dir = Path(args.work_dir)
+    staged_dir = ROOT / "work_staged"
+    if args.use_staged and (staged_dir / "plan.json").exists():
+        import shutil
+        work_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(staged_dir, work_dir, dirs_exist_ok=True)
+        print(f"[autopilot] Loaded staged local gflow visuals from {staged_dir}")
+
     plan_path = work_dir / "plan.json"
 
-    _run(
-        "brain_groq.py",
-        [
-            "--duration",
-            str(args.duration),
-            "--language",
-            args.language,
-            "--topic",
-            args.topic,
-            "--out",
-            str(plan_path),
-        ],
-    )
+    if not (args.use_staged and plan_path.exists()):
+        _run(
+            "brain_groq.py",
+            [
+                "--duration",
+                str(args.duration),
+                "--language",
+                args.language,
+                "--topic",
+                args.topic,
+                "--out",
+                str(plan_path),
+            ],
+        )
 
     media_args = [
         "--plan",

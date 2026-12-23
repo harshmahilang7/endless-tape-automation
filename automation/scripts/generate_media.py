@@ -601,7 +601,8 @@ def main() -> None:
         if plan.get("hook"):
             hook_img = work / "images" / "scene_00.png"
             first_ch_prompt = (plan.get("chapters") or [{}])[0].get("image_prompt", "35mm divine cinematic scene")
-            generate_gflow_image(first_ch_prompt, hook_img, aspect="16:9", strict=args.strict_gflow, profile=gflow_profile)
+            if not hook_img.exists():
+                generate_gflow_image(first_ch_prompt, hook_img, aspect="16:9", strict=args.strict_gflow, profile=gflow_profile)
             h_file = synthesize_tts(
                 plan["hook"], voice, work / "audio" / "hook.mp3", work / "audio" / "hook.srt",
                 tts_engine=args.tts_engine, ref_wav=ref_wav, language=lang,

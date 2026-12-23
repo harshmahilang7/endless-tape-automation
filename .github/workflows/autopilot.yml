@@ -29,6 +29,10 @@ on:
         default: 'hybrid'
         type: choice
         options: [hybrid, zero, full]
+      use_staged:
+        description: 'Use pre-generated local gflow visuals from automation/work_staged/'
+        required: false
+        default: 'false'
 
 jobs:
   autopilot:
@@ -62,7 +66,7 @@ jobs:
           playwright install chromium
 
       - name: Restore gflow session
-        if: env.GFLOW_ENC_KEY != ''
+        if: env.GFLOW_ENC_KEY != '' && github.event.inputs.use_staged != 'true'
         env:
           GH_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN || secrets.GITHUB_TOKEN }}
           GFLOW_ENC_KEY: ${{ secrets.GFLOW_ENC_KEY }}
@@ -78,7 +82,7 @@ jobs:
           fi
 
       - name: Acquire sequential Google Flow lock (if hub configured)
-        if: env.GFLOW_HUB_TOKEN != ''
+        if: env.GFLOW_HUB_TOKEN != '' && github.event.inputs.use_staged != 'true'
         env:
           GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
           GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
@@ -98,6 +102,8 @@ jobs:
           SHEET_WEBHOOK_URL: ${{ secrets.SHEET_WEBHOOK_URL }}
         run: |
           cd automation
+          STAGED_ARG=""
+          if [ "${{ github.event.inputs.use_staged }}" = "true" ]; then STAGED_ARG="--use-staged"; fi
           xvfb-run -a python run_autopilot.py \
             --mode "${{ github.event.inputs.mode || 'both' }}" \
             --duration "${{ github.event.inputs.duration || '15' }}" \
@@ -105,10 +111,10 @@ jobs:
             --topic "${{ github.event.inputs.topic || '' }}" \
             --credit-mode "${{ github.event.inputs.credit_mode || 'hybrid' }}" \
             --encoder cpu \
-            --strict-gflow
+            --strict-gflow $STAGED_ARG
 
       - name: Release Google Flow lock with 5m anti-ban cooldown
-        if: always() && env.GFLOW_HUB_TOKEN != ''
+        if: always() && env.GFLOW_HUB_TOKEN != '' && github.event.inputs.use_staged != 'true'
         env:
           GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
           GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}

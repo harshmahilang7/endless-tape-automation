@@ -117,10 +117,15 @@ def _render_ken_burns_segment(
 
     # Supersample 2x before zoompan at native output resolution to eliminate pixel-stepping jitter
     ss_w, ss_h = width * 2, height * 2
-    if motion_idx % 2 == 0:
-        zp_expr = "z='min(zoom+0.00035,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+    mode_m = motion_idx % 4
+    if mode_m == 0:
+        zp_expr = "z='min(zoom+0.00035,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+    elif mode_m == 1:
+        zp_expr = "z='if(lte(zoom,1.0),1.12,max(1.001,zoom-0.00035))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+    elif mode_m == 2:
+        zp_expr = f"z='1.10':x='(iw-iw/zoom)*(on/{frames})':y='ih/2-(ih/zoom/2)'"
     else:
-        zp_expr = "z='if(lte(zoom,1.0),1.10,max(1.001,zoom-0.00035))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+        zp_expr = f"z='1.10':x='(iw-iw/zoom)*(1-on/{frames})':y='ih/2-(ih/zoom/2)'"
 
     vf_parts = [
         f"scale={ss_w}:{ss_h}:force_original_aspect_ratio=increase:flags=lanczos",
