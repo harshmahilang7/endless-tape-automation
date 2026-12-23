@@ -100,7 +100,9 @@ def _box_stats(
     fg_right = float(fg_patch[:, mid_x:].mean())
     fg_max_half = max(fg_left, fg_right)
     busy_mean = float(busy_map[y0:y1, x0:x1].mean())
-    luma_mean = float(luma_map[y0:y1, x0:x1].mean())
+    luma_patch = luma_map[y0:y1, x0:x1]
+    luma_mean = float(luma_patch.mean())
+    luma_min = float(luma_patch.min())
     haze_mean = float(fg_haze[y0:y1, x0:x1].mean()) if fg_haze is not None else 0.0
     return {
         "fg_mean": fg_mean,
@@ -109,6 +111,7 @@ def _box_stats(
         "fg_max_half": fg_max_half,
         "busy": busy_mean,
         "luma": luma_mean,
+        "luma_min": luma_min,
         "haze": haze_mean,
     }
 
@@ -246,6 +249,7 @@ def analyze_video_scene_layout(
                 "y1": y1,
                 "font_px": sub_px,
                 "luma": st["luma"],
+                "luma_min": st["luma_min"],
                 "needs_backdrop": bool(st["luma"] > 0.42 or st["busy"] > 0.28),
                 "fg_occ": st["fg_mean"],
             }
@@ -260,6 +264,7 @@ def analyze_video_scene_layout(
             "y1": 0.94,
             "font_px": 50,
             "luma": 0.50,
+            "luma_min": 0.25,
             "needs_backdrop": True,
             "fg_occ": 0.0,
         }

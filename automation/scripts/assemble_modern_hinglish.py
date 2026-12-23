@@ -99,13 +99,13 @@ def _render_hinglish_cards(
                   text-shadow: {shd};
                 """
             else:
-                # Adaptive ink: deep espresso ink cleanly over white sunlit mist (`none` shadow), crisp ivory on dark backgrounds
+                # Adaptive ink: deep espresso ONLY if entire box is pure bright cloud; else crisp white with tight 1.5px edge
                 if is_bright_bg:
                     sub_col = "#1D130E"
                     sub_shd = "none"
                 else:
                     sub_col = "#FFFDF7"
-                    sub_shd = "0 1px 2px rgba(0,0,0,0.52)"
+                    sub_shd = "0 1px 1px rgba(0,0,0,0.78), 0 0 2px rgba(0,0,0,0.55)"
                 css = f"""
                   display:inline-block; max-width:{max_w}px; padding:18px 26px;
                   font-family: 'Georgia', 'Liberation Serif', 'Times New Roman', 'DejaVu Serif', serif;
@@ -390,7 +390,7 @@ def build_modern_video(
         ev_scene_idx.append(si)
         sl = scene_layouts[si]["subtitle"]
         max_px = int(round((sl["x1"] - sl["x0"]) * W))
-        render_jobs.append((ev["text"], hero_colors_rgb[si], False, max(680, max_px), sl["align"], sl["font_px"], bool(sl.get("luma", 0.4) > 0.44)))
+        render_jobs.append((ev["text"], hero_colors_rgb[si], False, max(680, max_px), sl["align"], sl["font_px"], bool(sl.get("luma", 0.4) > 0.62 and sl.get("luma_min", 0.0) > 0.42)))
 
     cards = _render_hinglish_cards(render_jobs)
     hero_cards = [_prep_rgba(c) for c in cards[:n_scenes]]
