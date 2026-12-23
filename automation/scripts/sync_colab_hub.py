@@ -88,19 +88,53 @@ def _init_colab_hub_files(hub_repo: str) -> None:
     )
 
 
+def _exchange_auth_code(code: str, pending_file: Path) -> str:
+    """Exchange pasted Google authorization code cleanly using stored PKCE verifier without touching user keyring."""
+    py = str(COLAB_CLI_PYTHON if COLAB_CLI_PYTHON.exists() else sys.executable)
+    snippet = (
+        "import json, pathlib, sys, urllib.request; "
+        "from importlib import resources; "
+        "from google_auth_oauthlib.flow import InstalledAppFlow; "
+        "from colab_cli.auth import PUBLIC_SCOPES, REMOTE_REDIRECT_URI; "
+        "pend = json.loads(pathlib.Path(sys.argv[1]).read_text()); "
+        "cfg = json.loads(resources.files('colab_cli').joinpath('oauth_config.json').read_text()); "
+        "flow = InstalledAppFlow.from_client_config(cfg, PUBLIC_SCOPES); "
+        "flow.redirect_uri = REMOTE_REDIRECT_URI; "
+        "flow.code_verifier = pend['code_verifier']; "
+        "flow.oauth2session.scope = None; "
+        "flow.fetch_token(code=sys.argv[2]); "
+        "creds = flow.credentials; "
+        "req = urllib.request.Request('https://www.googleapis.com/oauth2/v2/userinfo', headers={'Authorization': 'Bearer ' + creds.token}); "
+        "email = json.loads(urllib.request.urlopen(req, timeout=15).read()).get('email', 'unknown'); "
+        "d = json.loads(creds.to_json()); d['type'] = 'authorized_user'; "
+        "sys.stderr.write(f'[colab-hub] Authorized Google account: {email}\\n'); "
+        "print(json.dumps(d))"
+    )
+    out = subprocess.check_output([py, "-c", snippet, str(pending_file), code.strip()], text=True).strip()
+    pending_file.unlink(missing_ok=True)
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Encrypt and push Google Colab CLI credentials to colab-hub.")
     parser.add_argument("--login", action="store_true", help="Run interactive `colab usage` first to refresh OAuth login")
+    parser.add_argument("--code", default="", help="Paste Google authorization code to swap in a dedicated account")
+    parser.add_argument(
+        "--pending-json",
+        default=str(Path.home() / ".gemini" / "antigravity" / "brain" / "03ec3e95-9825-4e82-a183-1df078201f96" / "scratch" / "colab_oauth_pending.json"),
+    )
     parser.add_argument("--hub-repo", default=HUB_REPO_DEFAULT)
     parser.add_argument("--target-repo", default=TARGET_REPO_DEFAULT)
     args = parser.parse_args()
 
-    if args.login:
-        colab_bin = str(COLAB_EXE if COLAB_EXE.exists() else (shutil.which("colab") or "colab"))
-        print("[colab-hub] Running `colab usage` — complete browser sign-in if prompted...")
-        subprocess.run([colab_bin, "usage"], check=True)
-
-    token_raw = _read_keyring_token()
+    if args.code.strip():
+        token_raw = _exchange_auth_code(args.code, Path(args.pending_json))
+    else:
+        if args.login:
+            colab_bin = str(COLAB_EXE if COLAB_EXE.exists() else (shutil.which("colab") or "colab"))
+            print("[colab-hub] Running `colab usage` — complete browser sign-in if prompted...")
+            subprocess.run([colab_bin, "usage"], check=True)
+        token_raw = _read_keyring_token()
     parsed = json.loads(token_raw)
     if not parsed.get("refresh_token"):
         raise RuntimeError("Keyring OAuth token is missing refresh_token; run with --login.")
