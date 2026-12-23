@@ -65,33 +65,33 @@ def _render_hinglish_cards(
             ab, ag, ar = accent_bgr
             safe_txt = html.escape(text.upper() if is_hero else text)
             if is_hero:
-                # ZERO dark bottom drop-shadow (eliminates dark line/smudge below text over white/sky areas!)
-                if is_bright_bg:
-                    grad = "linear-gradient(180deg, #FFEFBA 0%, #FF8C1A 52%, #9B111E 100%)"
-                    shd = "none"
+                # Preserve the original clean scene-matched solid color (`VEER` cream-gold, `BAJRANG` saffron-gold),
+                # while lifting dull cool/slate night tones (e.g. RAMDOOT moonlight clouds) to luminous champagne-gold.
+                if (max(ar, ag, ab) - min(ar, ag, ab)) < 40 or ar < ag + 10 or ar < 145:
+                    tr, tg, tb = 252, 222, 148
                 else:
-                    grad = f"linear-gradient(180deg, #FFFFFF 0%, #FFE082 55%, rgb({min(255, ar + 30)}, {max(65, ag)}, {max(35, ab)}) 100%)"
-                    shd = f"drop-shadow(0 0 18px rgba({ar},{ag},{ab},0.42))"
+                    tr = min(255, ar + 55)
+                    tg = min(255, ag + 38)
+                    tb = max(65, ab)
+                shd = "none" if is_bright_bg else f"0 0 20px rgba({tr},{tg},{tb},0.26)"
                 css = f"""
                   display:inline-block; max-width:{max_w}px; padding:20px 30px;
                   font-family: 'Impact', 'Anton', 'Arial Narrow', 'Bebas Neue', 'DejaVu Sans Condensed', sans-serif;
                   font-weight: 900; font-size: {font_px}px; line-height: 0.94;
-                  letter-spacing: 6px; text-align: {align};
-                  background: {grad};
-                  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-                  filter: {shd};
+                  letter-spacing: 7px; text-align: {align};
+                  color: rgba({tr}, {tg}, {tb}, 0.92);
+                  text-shadow: {shd};
                 """
             else:
-                # Crisp 1.5px dark keyline only — zero dark radial smudge or wide blur around white sky areas
+                # Crisp white serif with zero dark smudges or rectangular halos around bright clouds
+                sub_shd = "0 1px 2px rgba(24,18,14,0.42)" if is_bright_bg else "0 1px 3px rgba(0,0,0,0.68)"
                 css = f"""
                   display:inline-block; max-width:{max_w}px; padding:18px 26px;
                   font-family: 'Georgia', 'Liberation Serif', 'Times New Roman', 'DejaVu Serif', serif;
                   font-weight: 700; font-size: {font_px}px; line-height: 1.30;
                   letter-spacing: 1.3px; text-align: {align};
                   color: #FFFDF7;
-                  -webkit-text-stroke: 1.5px rgba(12, 8, 6, 0.86);
-                  paint-order: stroke fill;
-                  text-shadow: 0 1px 2px rgba(0,0,0,0.62);
+                  text-shadow: {sub_shd};
                 """
             doc = f"""<!doctype html><html><head><meta charset="utf-8"><style>
             html, body {{ margin:0; padding:0; background:transparent; }}
