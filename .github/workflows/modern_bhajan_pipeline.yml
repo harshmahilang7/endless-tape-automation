@@ -107,7 +107,7 @@ jobs:
           GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
         run: |
           WDIR="${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}"
-          python automation/scripts/gflow_lock.py acquire --bot endless-bhajan --reason "colab-song-gen" --ttl-minutes 15 --wait-minutes 60 || true
+          python automation/scripts/gflow_lock.py acquire --bot endless-bhajan --reason "colab-song-gen" --ttl-minutes 25 --wait-minutes 60 || true
           trap 'python automation/scripts/gflow_lock.py release --bot endless-bhajan --cooldown-minutes 2 || true' EXIT
           python -u automation/scripts/colab_remote_song.py --work-dir "$WDIR" --deity "${{ github.event.inputs.deity }}"
 

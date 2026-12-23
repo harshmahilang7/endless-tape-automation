@@ -23,17 +23,121 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 
+_REMOTE_GEN_SCRIPT = r"""
+import gc, glob, json, os, shutil, sys
+from pathlib import Path
+
+WORK = Path("/content/bhajan_remote")
+meta = json.loads((WORK / "song.json").read_text(encoding="utf-8"))
+dur = int(os.environ.get("SONG_DURATION", meta.get("target_duration_s", 150)))
+wav_out = WORK / "song.wav"
+
+if not wav_out.exists() or wav_out.stat().st_size < 200_000:
+    sys.path.insert(0, "/content/ACE-Step-1.5")
+    import torch
+    from acestep.handler import AceStepHandler
+    from acestep.llm_inference import LLMHandler
+    from acestep.inference import GenerationParams, GenerationConfig, generate_music
+
+    lora_dir = Path("/content/ACE-Step-1.5/ragalora")
+    print("[colab-gen] Initializing ACE-Step 1.5 Turbo DiT (with CPU offload for 15GB T4)...", flush=True)
+    dit = AceStepHandler()
+    init_msg, ok = dit.initialize_service(
+        project_root="/content/ACE-Step-1.5",
+        config_path="acestep-v15-turbo",
+        device="cuda",
+        offload_to_cpu=True,
+    )
+    print(f"[colab-gen] DiT init ok={ok}: {init_msg}", flush=True)
+    if not ok:
+        raise RuntimeError(f"DiT initialization failed: {init_msg}")
+
+    print("[colab-gen] Loading RagaLoRA adapter...", flush=True)
+    print("[colab-gen] add_lora:", dit.add_lora(str(lora_dir)), flush=True)
+    print("[colab-gen] set_use_lora:", dit.set_use_lora(True), flush=True)
+    print("[colab-gen] set_lora_scale:", dit.set_lora_scale(0.45), flush=True)
+
+    print("[colab-gen] Initializing 5Hz LM (pt backend, offload_to_cpu=True)...", flush=True)
+    llm = LLMHandler()
+    lm_ok = False
+    for lm_name in ("acestep-5Hz-lm-1.7B", "acestep-5Hz-lm-0.6B"):
+        lm_msg, lm_ok = llm.initialize(
+            checkpoint_dir="/content/ACE-Step-1.5/checkpoints",
+            lm_model_path=lm_name,
+            backend="pt",
+            device="cuda",
+            offload_to_cpu=True,
+        )
+        print(f"[colab-gen] LM ({lm_name}) ok={lm_ok}: {lm_msg}", flush=True)
+        if lm_ok:
+            break
+
+    params = GenerationParams(
+        task_type="text2music",
+        thinking=bool(lm_ok),
+        caption=meta.get("audio_caption", "Modern studio Indian devotional bhajan, soulful vocals, bamboo bansuri, acoustic tabla, dholak, harmonium, manjira"),
+        lyrics=meta["lyrics"],
+        bpm=max(68, min(78, int(meta.get("bpm", 74)))),
+        vocal_language="hi",
+        duration=dur,
+        inference_steps=8,
+        guidance_scale=1.0,
+    )
+    out_dir = Path("/content/bhajan_out")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    print(f"[colab-gen] Generating {dur}s song with thinking={lm_ok}...", flush=True)
+    res = generate_music(
+        dit,
+        llm,
+        params=params,
+        config=GenerationConfig(batch_size=1, audio_format="wav", use_random_seed=True),
+        save_dir=str(out_dir),
+    )
+    src_audio = None
+    if getattr(res, "audios", None):
+        first = res.audios[0]
+        if isinstance(first, dict):
+            src_audio = first.get("path") or first.get("file") or first.get("audio_path")
+        elif isinstance(first, str):
+            src_audio = first
+    if not src_audio or not Path(src_audio).exists():
+        wavs = sorted(glob.glob(str(out_dir / "**" / "*.wav"), recursive=True), key=lambda p: Path(p).stat().st_mtime)
+        if wavs:
+            src_audio = wavs[-1]
+    if not src_audio or not Path(src_audio).exists():
+        raise RuntimeError(f"ACE-Step did not produce a wav file (success={getattr(res, 'success', None)}, error={getattr(res, 'error', None)}, status={getattr(res, 'status_message', None)})")
+    shutil.copy2(src_audio, str(wav_out))
+    print(f"[colab-gen] Saved {wav_out} ({wav_out.stat().st_size // 1024} KB)", flush=True)
+    del dit, llm
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+"""
+
 _REMOTE_WORKER = r"""
-import gc, json, os, shutil, subprocess, sys
+import gc, json, os, subprocess, sys
 from pathlib import Path
 
 WORK = Path("/content/bhajan_remote")
 WORK.mkdir(parents=True, exist_ok=True)
-meta = json.loads((WORK / "song.json").read_text(encoding="utf-8"))
-dur = int(os.environ.get("SONG_DURATION", meta.get("target_duration_s", 150)))
 
-def _sh(cmd):
-    subprocess.run(cmd, shell=True, check=True)
+def _sh(cmd, cwd=None):
+    print(f"[colab-worker] $ {cmd}", flush=True)
+    proc = subprocess.Popen(
+        cmd,
+        shell=True,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        print(line.rstrip(), flush=True)
+    rc = proc.wait()
+    if rc != 0:
+        raise RuntimeError(f"Command failed (exit {rc}): {cmd}")
 
 if not Path("/content/ACE-Step-1.5").exists():
     _sh("git clone --depth 1 https://github.com/ACE-Music/ACE-Step-1.5.git /content/ACE-Step-1.5")
@@ -43,47 +147,17 @@ _sh("pip install -q uv hf_xet huggingface_hub faster-whisper")
 from huggingface_hub import snapshot_download
 lora_dir = Path("/content/ACE-Step-1.5/ragalora")
 if not lora_dir.exists() or not any(lora_dir.iterdir()):
+    print("[colab-worker] Downloading RagaLoRA adapter...", flush=True)
     snapshot_download("veeceey/RagaLoRA-indian-music-ace-step", local_dir=str(lora_dir))
 
 wav_out = WORK / "song.wav"
 if not wav_out.exists() or wav_out.stat().st_size < 200_000:
-    os.chdir("/content/ACE-Step-1.5")
-    _sh("uv sync --no-dev || pip install -q -e .")
-    sys.path.insert(0, "/content/ACE-Step-1.5")
-    import torch
-    from acestep.handler import AceStepHandler
-    from acestep.llm_inference import LLMHandler
-    from acestep.inference import GenerationParams, GenerationConfig, generate_music
-
-    dit = AceStepHandler()
-    dit.initialize_service(project_root="/content/ACE-Step-1.5", config_path="acestep-v15-turbo", device="cuda")
-    dit.add_lora(str(lora_dir))
-    dit.set_use_lora(True)
-    dit.set_lora_scale(0.45)
-
-    llm = LLMHandler()
-    llm.initialize(checkpoint_dir="/content/ACE-Step-1.5/checkpoints", lm_model_path="acestep-5Hz-lm-1.7B", backend="pt", device="cuda")
-
-    params = GenerationParams(
-        task_type="text2music",
-        thinking=True,
-        caption=meta.get("audio_caption", "Modern studio Indian devotional bhajan, soulful vocals, bamboo bansuri, acoustic tabla, dholak, harmonium, manjira"),
-        lyrics=meta["lyrics"],
-        bpm=max(68, min(78, int(meta.get("bpm", 74)))),
-        vocal_language="hi",
-        duration=dur,
-        inference_steps=28,
-        guidance_scale=1.2,
-    )
-    res = generate_music(dit, llm, params=params, config=GenerationConfig(batch_size=1, audio_format="wav"), save_dir="/content/bhajan_out")
-    shutil.copy2(res.audios[0]["path"], str(wav_out))
-    del dit, llm
-    gc.collect()
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
+    _sh("uv sync --no-dev", cwd="/content/ACE-Step-1.5")
+    _sh("uv run --no-sync python -u /content/bhajan_remote/generate.py", cwd="/content/ACE-Step-1.5")
 
 whisper_out = WORK / "whisper_raw.json"
 if not whisper_out.exists():
+    print("[colab-worker] Running Faster-Whisper word sync on generated song.wav...", flush=True)
     from faster_whisper import WhisperModel
     wm = WhisperModel("small", device="cpu", compute_type="int8")
     segs, _ = wm.transcribe(str(wav_out), word_timestamps=True, language="hi")
@@ -99,12 +173,43 @@ if not whisper_out.exists():
     del wm
     gc.collect()
 
-print("COLAB_STAGE_DONE")
+print("COLAB_STAGE_DONE", flush=True)
 """
 
 
-def _colab_cmd(args_list: list[str], *, check: bool = True, input_text: str | None = None) -> subprocess.CompletedProcess[str]:
+def _colab_cmd(
+    args_list: list[str],
+    *,
+    check: bool = True,
+    input_text: str | None = None,
+    stream: bool = False,
+) -> subprocess.CompletedProcess[str]:
     base = ["colab", "--auth=adc", *args_list]
+    if stream:
+        proc = subprocess.Popen(
+            base,
+            stdin=subprocess.PIPE if input_text is not None else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+        if input_text is not None and proc.stdin is not None:
+            proc.stdin.write(input_text)
+            proc.stdin.close()
+        lines: list[str] = []
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            clean = line.rstrip("\r\n")
+            lines.append(clean)
+            if clean:
+                print(clean, flush=True)
+        rc = proc.wait()
+        out_txt = "\n".join(lines[-80:])
+        if check and rc != 0:
+            raise RuntimeError(f"colab command failed ({' '.join(args_list)}): {out_txt}")
+        return subprocess.CompletedProcess(base, rc, stdout="\n".join(lines), stderr="")
+
     res = subprocess.run(base, input=input_text, capture_output=True, text=True)
     if check and res.returncode != 0:
         raise RuntimeError(f"colab command failed ({' '.join(args_list)}): {(res.stdout or '') + (res.stderr or '')}")
@@ -135,16 +240,19 @@ def generate_audio_via_colab(
         try:
             print(f"[colab-remote] Attempt {attempt}/{max_attempts}: allocating Colab T4 GPU session '{sess_name}'...", flush=True)
             _colab_cmd(["new", "-s", sess_name, "--gpu", "T4"])
-            _colab_cmd(["exec", "-s", sess_name, "--env", "mkdir=1"], input_text="import os; os.makedirs('/content/bhajan_remote', exist_ok=True)")
+            _colab_cmd(["exec", "-s", sess_name, "--timeout", "120"], input_text="import os; os.makedirs('/content/bhajan_remote', exist_ok=True)")
             _colab_cmd(["upload", "-s", sess_name, str(song_json), "/content/bhajan_remote/song.json"])
+            gen_script = work_dir / "_colab_gen.py"
+            gen_script.write_text(_REMOTE_GEN_SCRIPT, encoding="utf-8")
+            _colab_cmd(["upload", "-s", sess_name, str(gen_script), "/content/bhajan_remote/generate.py"])
+            gen_script.unlink(missing_ok=True)
             worker_script = work_dir / "_colab_worker.py"
             worker_script.write_text(_REMOTE_WORKER, encoding="utf-8")
             _colab_cmd(["upload", "-s", sess_name, str(worker_script), "/content/bhajan_remote/worker.py"])
             worker_script.unlink(missing_ok=True)
 
             run_code = f"import os, runpy; os.environ['SONG_DURATION']='{duration_s}'; runpy.run_path('/content/bhajan_remote/worker.py')"
-            exec_res = _colab_cmd(["exec", "-s", sess_name], input_text=run_code)
-            print(exec_res.stdout[-500:], flush=True)
+            _colab_cmd(["exec", "-s", sess_name, "--timeout", "0"], input_text=run_code, stream=True)
 
             _colab_cmd(["download", "-s", sess_name, "/content/bhajan_remote/song.wav", str(wav_path)])
             _colab_cmd(["download", "-s", sess_name, "/content/bhajan_remote/whisper_raw.json", str(whisper_path)])
