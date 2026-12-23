@@ -216,12 +216,51 @@ def _colab_cmd(
     return res
 
 
+def _cleanup_all_remote_sessions() -> int:
+    """Terminate all active/orphaned Colab runtimes on the authenticated account."""
+    stopped = 0
+    try:
+        from colab_cli.auth import AuthProvider
+        from colab_cli.common import state
+
+        state.auth_provider = AuthProvider.ADC
+        assignments = state.client.list_assignments() or []
+        for a in assignments:
+            ep = getattr(a, "endpoint", "") or ""
+            acc = getattr(getattr(a, "accelerator", None), "value", "unknown")
+            if not ep:
+                continue
+            print(f"[colab-remote] Stopping stale remote Colab runtime: {ep} ({acc})", flush=True)
+            try:
+                state.client.unassign(ep)
+                stopped += 1
+            except Exception as exc:
+                print(f"[colab-remote] unassign warning for {ep}: {exc}", flush=True)
+        try:
+            for name in list(state.store.list().keys()):
+                state.prune_session(name)
+        except Exception:
+            pass
+    except Exception as exc:
+        print(f"[colab-remote] Internal cleanup fallback via CLI ({exc})", flush=True)
+        _colab_cmd(["stop", "--all"], check=False)
+        res = _colab_cmd(["sessions"], check=False)
+        for line in (res.stdout or "").splitlines():
+            for tok in line.replace("|", " ").split():
+                if tok.startswith("m-") or "colab" in tok or tok.startswith("ep-"):
+                    _colab_cmd(["stop", "-s", tok], check=False)
+                    stopped += 1
+    if stopped:
+        time.sleep(4)
+    return stopped
+
+
 def generate_audio_via_colab(
     work_dir: Path,
     *,
     force_deity: str = "",
     duration_s: int = 152,
-    max_attempts: int = 4,
+    max_attempts: int = 5,
 ) -> tuple[Path, Path]:
     """Generate missing `song.wav` + `whisper_raw.json` via remote Google Colab T4 session."""
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -234,6 +273,9 @@ def generate_audio_via_colab(
     from bhajan_modern_pipeline import generate_groq_modern_song_pack
     generate_groq_modern_song_pack(work_dir, force_deity=force_deity)
     song_json = work_dir / "song.json"
+
+    # Always reclaim orphaned sessions left by crashed/cancelled previous runs first
+    _cleanup_all_remote_sessions()
 
     for attempt in range(1, max_attempts + 1):
         sess_name = f"bhajan-{uuid.uuid4().hex[:8]}"
@@ -261,14 +303,20 @@ def generate_audio_via_colab(
                 return wav_path, whisper_path
             raise RuntimeError("Colab download missing valid song.wav / whisper_raw.json")
         except Exception as exc:
-            wait_s = min(240, 45 * (2 ** (attempt - 1)))
+            err_l = str(exc).lower()
+            wait_s = min(240, 30 * (2 ** (attempt - 1)))
             print(f"[colab-remote] Warning on attempt {attempt}: {exc}", flush=True)
+            if "too many" in err_l or "precondition" in err_l or "session" in err_l:
+                print("[colab-remote] Too many/stale sessions detected; force-cleaning all active Colab assignments...", flush=True)
+                if _cleanup_all_remote_sessions() > 0:
+                    wait_s = 6
             if attempt < max_attempts:
                 print(f"[colab-remote] Waiting {wait_s}s before retrying Colab session...", flush=True)
                 time.sleep(wait_s)
         finally:
             try:
                 _colab_cmd(["stop", "-s", sess_name], check=False)
+                _cleanup_all_remote_sessions()
             except Exception:
                 pass
 
@@ -277,10 +325,15 @@ def generate_audio_via_colab(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate Modern Bhajan song.wav + whisper_raw.json on remote Colab T4.")
-    parser.add_argument("--work-dir", required=True)
+    parser.add_argument("--work-dir", default="automation/assets/modern_bhajan")
     parser.add_argument("--deity", default="")
     parser.add_argument("--duration", type=int, default=152)
+    parser.add_argument("--cleanup-only", action="store_true", help="Stop all active Colab sessions and exit.")
     args = parser.parse_args()
+    if args.cleanup_only:
+        n = _cleanup_all_remote_sessions()
+        print(f"[colab-remote] Cleanup complete (stopped {n} session(s)).", flush=True)
+        return
     generate_audio_via_colab(Path(args.work_dir), force_deity=args.deity, duration_s=args.duration)
 
 
