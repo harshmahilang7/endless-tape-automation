@@ -239,8 +239,8 @@ def build_bhajan_2k(
         esc = str(srt_path).replace("\\", "/").replace(":", "\\:")
         sub_clause = (
             f",subtitles='{esc}':"
-            "force_style='FontName=DejaVu Sans,FontSize=15,Bold=1,PrimaryColour=&H00FFFFFF,"
-            "OutlineColour=&H00000000,Outline=1.5,Shadow=1,Alignment=2,MarginV=18'"
+            "force_style='FontName=Noto Sans Devanagari,FontSize=20,Bold=1,PrimaryColour=&H00D8F4FF,"
+            "OutlineColour=&H00120A04,Outline=2.2,Shadow=1.5,Alignment=2,MarginV=28'"
         )
 
     if logo and logo.exists():
