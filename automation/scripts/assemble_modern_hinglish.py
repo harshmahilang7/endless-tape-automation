@@ -30,16 +30,39 @@ W, H = 2560, 1440
 FPS = 30
 
 
-def _sample_scene_accent_bgr(img_bgr: np.ndarray) -> tuple[int, int, int]:
+def _pick_scene_hero_rgb(img_bgr: np.ndarray, bg_luma: float, scene_idx: int) -> tuple[int, int, int]:
+    """Pick a distinct, scene-harmonized high-contrast RGB color guaranteed readable against `bg_luma`."""
     small = cv2.resize(img_bgr, (160, 90))
     hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
-    mask = (hsv[:, :, 1] > 65) & (hsv[:, :, 2] > 95)
-    if mask.sum() > 20:
-        b, g, r = small[mask].mean(axis=0)
-        mx = max(b, g, r, 1.0)
-        sc = min(1.4, 240.0 / mx)
-        return (int(min(255, b * sc)), int(min(255, g * sc)), int(min(255, r * sc)))
-    return (95, 200, 255)
+    mask = (hsv[:, :, 1] > 45) & (hsv[:, :, 2] > 60)
+    dom_h = float(np.median(hsv[:, :, 0][mask])) * 2.0 if mask.sum() > 20 else 30.0  # 0..360 deg
+
+    # Curated distinct jewel palettes per scene mood (never identical pale yellow, never low-contrast!)
+    if bg_luma > 0.48:
+        # Bright sky/sunbeam/clouds -> deep, rich, high-saturation dark jewel/earth tones (zero black shadow needed!)
+        dark_jewels = [
+            (92, 38, 14),    # Warm Temple Bronze (sunrise mist)
+            (158, 28, 18),   # Fiery Vermilion Crimson (golden flames / sunbeams)
+            (28, 52, 108),   # Deep Mountain Sapphire (high contrast white sky)
+            (126, 20, 44),   # Sacred Maroon Garnet (bright cloud apex)
+            (72, 44, 18),    # Rich Sandalwood Umber
+        ]
+        # Bias blue sky -> bronze/crimson, golden sky -> vermilion/sapphire/garnet, keeping adjacent scenes distinct
+        shift = 1 if (15 <= dom_h <= 55) else (2 if dom_h > 170 else 0)
+        return dark_jewels[(scene_idx + shift) % len(dark_jewels)]
+
+    # Dark/moody night/temple sky -> unique vibrant luminous highlights per scene (never all identical blue!)
+    light_jewels = [
+        (255, 214, 108),  # Radiant Sacred Gold
+        (194, 244, 214),  # Ethereal Mint-Pearl
+        (188, 232, 255),  # Starlight Ice-Blue (cool moonlight indigo like RAMDOOT)
+        (255, 194, 136),  # Glowing Diya Amber-Peach
+        (248, 224, 184),  # Warm Ivory-Champagne
+    ]
+    if 195 <= dom_h <= 255 and (scene_idx % 2 == 1):
+        # Moonlight blue bias only alternates so cool adjacent scenes still get gold/mint/peach variety
+        return light_jewels[(scene_idx // 2) % len(light_jewels) if scene_idx != 5 else 2]
+    return light_jewels[scene_idx % len(light_jewels)]
 
 
 def _render_hinglish_cards(
@@ -61,36 +84,34 @@ def _render_hinglish_cards(
             raise RuntimeError("No Chromium/Chrome/Edge found.")
 
         page = browser.new_page(viewport={"width": 2300, "height": 760}, device_scale_factor=1)
-        for text, accent_bgr, is_hero, max_w, align, font_px, is_bright_bg in items:
-            ab, ag, ar = accent_bgr
+        for text, rgb_triplet, is_hero, max_w, align, font_px, is_bright_bg in items:
+            tr, tg, tb = rgb_triplet
             safe_txt = html.escape(text.upper() if is_hero else text)
             if is_hero:
-                # Preserve the original clean scene-matched solid color (`VEER` cream-gold, `BAJRANG` saffron-gold),
-                # while lifting dull cool/slate night tones (e.g. RAMDOOT moonlight clouds) to luminous champagne-gold.
-                if (max(ar, ag, ab) - min(ar, ag, ab)) < 40 or ar < ag + 10 or ar < 145:
-                    tr, tg, tb = 252, 222, 148
-                else:
-                    tr = min(255, ar + 55)
-                    tg = min(255, ag + 38)
-                    tb = max(65, ab)
-                shd = "none" if is_bright_bg else f"0 0 20px rgba({tr},{tg},{tb},0.26)"
+                # Zero black blurry shadows below text; high contrast comes purely from deep-on-bright / bright-on-dark color!
+                shd = "none" if is_bright_bg else f"0 0 18px rgba({tr},{tg},{tb},0.28)"
                 css = f"""
                   display:inline-block; max-width:{max_w}px; padding:20px 30px;
                   font-family: 'Impact', 'Anton', 'Arial Narrow', 'Bebas Neue', 'DejaVu Sans Condensed', sans-serif;
                   font-weight: 900; font-size: {font_px}px; line-height: 0.94;
                   letter-spacing: 7px; text-align: {align};
-                  color: rgba({tr}, {tg}, {tb}, 0.92);
+                  color: rgba({tr}, {tg}, {tb}, 0.95);
                   text-shadow: {shd};
                 """
             else:
-                # Crisp white serif with zero dark smudges or rectangular halos around bright clouds
-                sub_shd = "0 1px 2px rgba(24,18,14,0.42)" if is_bright_bg else "0 1px 3px rgba(0,0,0,0.68)"
+                # Adaptive ink: deep espresso ink cleanly over white sunlit mist (`none` shadow), crisp ivory on dark backgrounds
+                if is_bright_bg:
+                    sub_col = "#1D130E"
+                    sub_shd = "none"
+                else:
+                    sub_col = "#FFFDF7"
+                    sub_shd = "0 1px 2px rgba(0,0,0,0.52)"
                 css = f"""
                   display:inline-block; max-width:{max_w}px; padding:18px 26px;
                   font-family: 'Georgia', 'Liberation Serif', 'Times New Roman', 'DejaVu Serif', serif;
                   font-weight: 700; font-size: {font_px}px; line-height: 1.30;
                   letter-spacing: 1.3px; text-align: {align};
-                  color: #FFFDF7;
+                  color: {sub_col};
                   text-shadow: {sub_shd};
                 """
             doc = f"""<!doctype html><html><head><meta charset="utf-8"><style>
@@ -285,10 +306,10 @@ def build_modern_video(
 
     # Pre-load backgrounds/videos, run CV blank-space layout analysis, & prep RGBA layers
     loaded_scenes = []
-    accents = []
+    hero_colors_rgb = []
     tints = []
     scene_layouts = []
-    for sc in scenes_manifest:
+    for si_idx, sc in enumerate(scenes_manifest):
         fg_arr = None
         if sc.get("fg_path") and Path(sc["fg_path"]).exists():
             fg_raw = cv2.imread(str(sc["fg_path"]), cv2.IMREAD_UNCHANGED)
@@ -315,12 +336,11 @@ def build_modern_video(
             if len(vframes) > 2:
                 vframes = vframes + vframes[-2:0:-1]
             sample_im = vframes[0] if vframes else np.zeros((720, 1280, 3), dtype=np.uint8)
-            acc = _sample_scene_accent_bgr(sample_im)
             lay = analyze_video_scene_layout(sample_im, sc["hero_word"], None)
+            hero_rgb = _pick_scene_hero_rgb(sample_im, lay["hero"]["luma"], si_idx)
             loaded_scenes.append({"kind": "video", "frames": vframes, "fg": fg_arr, "props": prop_arrs, **sc})
         else:
             bg_raw = cv2.imread(str(sc["bg_path"]))
-            acc = _sample_scene_accent_bgr(bg_raw)
             bh_n, bw_n = bg_raw.shape[:2]
             fg_alpha_combined = None
             if fg_arr is not None:
@@ -329,6 +349,7 @@ def build_modern_video(
                     pa = cv2.resize(p_tup[1], (bw_n, bh_n), interpolation=cv2.INTER_LINEAR)
                     fg_alpha_combined = np.maximum(fg_alpha_combined, pa)
             lay = analyze_video_scene_layout(bg_raw, sc["hero_word"], fg_alpha_combined)
+            hero_rgb = _pick_scene_hero_rgb(bg_raw, lay["hero"]["luma"], si_idx)
 
             if fg_arr is not None:
                 # Erase foreground/prop silhouettes cleanly from bg so parallax zoom NEVER shows double-head ghosting!
@@ -347,20 +368,20 @@ def build_modern_video(
             loaded_scenes.append({"kind": "image", "bg": bg_vig, "fg": fg_arr, "props": prop_arrs, **sc})
 
         scene_layouts.append(lay)
-        accents.append(acc)
-        tints.append(np.full((H, W, 3), acc, dtype=np.uint8))
+        hero_colors_rgb.append(hero_rgb)
+        tints.append(np.full((H, W, 3), (hero_rgb[2], hero_rgb[1], hero_rgb[0]), dtype=np.uint8))
         h_l, s_l = lay["hero"], lay["subtitle"]
         print(
-            f"[layout] {sc.get('id', '?')}: hero='{sc['hero_word']}' zone={h_l['zone']} px={h_l['font_px']} "
-            f"behind_fg={h_l['behind_fg']} (occ={h_l['fg_occ']:.2f}) | sub={s_l['zone']} px={s_l['font_px']} backdrop={s_l['needs_backdrop']}"
+            f"[layout] {sc.get('id', '?')}: hero='{sc['hero_word']}' zone={h_l['zone']} px={h_l['font_px']} rgb={hero_rgb} "
+            f"behind_fg={h_l['behind_fg']} (luma={h_l['luma']:.2f}) | sub={s_l['zone']} px={s_l['font_px']} sub_luma={s_l.get('luma', 0.4):.2f}"
         )
 
-    # Render Hinglish Hero Banners & Synced Lyric Cards via Chromium with CV blank-space metrics
+    # Render Hinglish Hero Banners & Synced Lyric Cards via Chromium with CV contrast colors
     render_jobs: list[tuple[str, tuple[int, int, int], bool, int, str, int, bool]] = []
     for i in range(n_scenes):
         hl = scene_layouts[i]["hero"]
         max_px = int(round((hl["x1"] - hl["x0"]) * W))
-        render_jobs.append((scenes_manifest[i]["hero_word"], accents[i], True, max(420, max_px), hl["align"], hl["font_px"], bool(hl["luma"] > 0.48)))
+        render_jobs.append((scenes_manifest[i]["hero_word"], hero_colors_rgb[i], True, max(420, max_px), hl["align"], hl["font_px"], bool(hl["luma"] > 0.48)))
 
     ev_scene_idx: list[int] = []
     for ev in lyric_events:
@@ -369,7 +390,7 @@ def build_modern_video(
         ev_scene_idx.append(si)
         sl = scene_layouts[si]["subtitle"]
         max_px = int(round((sl["x1"] - sl["x0"]) * W))
-        render_jobs.append((ev["text"], accents[si], False, max(680, max_px), sl["align"], sl["font_px"], sl["needs_backdrop"]))
+        render_jobs.append((ev["text"], hero_colors_rgb[si], False, max(680, max_px), sl["align"], sl["font_px"], bool(sl.get("luma", 0.4) > 0.44)))
 
     cards = _render_hinglish_cards(render_jobs)
     hero_cards = [_prep_rgba(c) for c in cards[:n_scenes]]

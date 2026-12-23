@@ -1,6 +1,9 @@
 name: Modern Hinglish 2K + 8H Bhajan Autopilot
 
 on:
+  push:
+    paths:
+      - 'automation/assets/modern_bhajan/song.wav'
   workflow_dispatch:
     inputs:
       work_dir:
@@ -38,7 +41,7 @@ jobs:
       - name: Install system tools & fonts
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg xvfb fonts-noto-core fonts-dejavu-core fonts-liberation
+          sudo apt-get install -y -qq ffmpeg xvfb fonts-dejavu-core fonts-liberation
 
       - name: Install Python dependencies & Chromium
         run: |
@@ -61,14 +64,6 @@ jobs:
             tar -xzf /tmp/gflow_linux.tgz -C "$HOME/.local/share/gflow-cli"
           fi
 
-      - name: Acquire sequential Google Flow lock
-        if: env.GFLOW_HUB_TOKEN != ''
-        env:
-          GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
-          GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
-        run: |
-          python automation/scripts/gflow_lock.py acquire --bot endless-tape --ttl-minutes 25 --wait-minutes 90
-
       - name: Stage song seed audio if not present in work_dir
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -79,7 +74,34 @@ jobs:
             gh release download modern-bhajan-seed --repo "${{ github.repository }}" -D "$WDIR" --clobber || true
           fi
 
-      - name: Run Modern Hinglish Kinetic 2K + 8H Pipeline (Sequential Stages)
+      - name: Acquire sequential Google Flow lock (multi-bot safe)
+        if: env.GFLOW_HUB_TOKEN != ''
+        env:
+          GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
+          GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
+        run: |
+          python automation/scripts/gflow_lock.py acquire --bot endless-bhajan --reason "modern-bhajan-visuals" --ttl-minutes 15 --wait-minutes 90
+
+      - name: Stage 1 - Sync Lyrics & Generate Visuals (gflow-hub protected)
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+        run: |
+          WDIR="${{ github.event.inputs.work_dir }}"
+          PROF="${{ github.event.inputs.profile }}"
+          EXTRA_ARGS="--auto-groq"
+          if [ -n "${{ github.event.inputs.deity }}" ]; then EXTRA_ARGS="$EXTRA_ARGS --deity '${{ github.event.inputs.deity }}'"; fi
+          eval python -u automation/scripts/bhajan_modern_pipeline.py --work-dir "$WDIR" --profile "$PROF" --stage motion $EXTRA_ARGS
+
+      - name: Release Google Flow lock immediately after gflow step (5m cooldown)
+        if: always() && env.GFLOW_HUB_TOKEN != ''
+        env:
+          GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
+          GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
+        run: |
+          python automation/scripts/gflow_lock.py release --bot endless-bhajan --cooldown-minutes 5
+
+      - name: Stage 2 - Sequential 2K Render, 8H Stream, 9:16 Reel & YouTube Upload
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
@@ -89,11 +111,6 @@ jobs:
         run: |
           WDIR="${{ github.event.inputs.work_dir }}"
           PROF="${{ github.event.inputs.profile }}"
-          EXTRA_ARGS="--auto-groq"
-          if [ -n "${{ github.event.inputs.deity }}" ]; then EXTRA_ARGS="$EXTRA_ARGS --deity '${{ github.event.inputs.deity }}'"; fi
-          echo "[ci] Step 1/3: Sync lyrics & generate 0-credit nano2 + layer/motion assets sequentially..."
-          eval python -u automation/scripts/bhajan_modern_pipeline.py --work-dir "$WDIR" --profile "$PROF" --stage motion $EXTRA_ARGS
-          echo "[ci] Step 2/3: Sequential 2K render + 9:16 Reel + A/B thumbnails..."
           R_ARGS="--stage render --build-reel"
           if [ "${{ github.event.inputs.build_8h }}" = "true" ]; then R_ARGS="$R_ARGS --build-8h"; fi
           if [ "${{ github.event.inputs.upload }}" = "true" ]; then R_ARGS="$R_ARGS --upload"; fi
@@ -111,11 +128,3 @@ jobs:
             ${{ github.event.inputs.work_dir }}/ab_variants_8h.json
             ${{ github.event.inputs.work_dir }}/upload_state.json
             ${{ github.event.inputs.work_dir }}/thumbnail*.jpg
-
-      - name: Release Google Flow lock with 5m cooldown
-        if: always() && env.GFLOW_HUB_TOKEN != ''
-        env:
-          GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
-          GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
-        run: |
-          python automation/scripts/gflow_lock.py release --bot endless-tape --cooldown-minutes 5

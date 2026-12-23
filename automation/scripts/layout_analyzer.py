@@ -245,6 +245,7 @@ def analyze_video_scene_layout(
                 "x1": x1,
                 "y1": y1,
                 "font_px": sub_px,
+                "luma": st["luma"],
                 "needs_backdrop": bool(st["luma"] > 0.42 or st["busy"] > 0.28),
                 "fg_occ": st["fg_mean"],
             }
@@ -258,6 +259,7 @@ def analyze_video_scene_layout(
             "x1": 0.80,
             "y1": 0.94,
             "font_px": 50,
+            "luma": 0.50,
             "needs_backdrop": True,
             "fg_occ": 0.0,
         }
