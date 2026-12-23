@@ -81,9 +81,9 @@ def _build_25d_slider_bg(
     motions = [
         f"scale=2880:1620:force_original_aspect_ratio=increase:flags=lanczos,crop=2880:1620,zoompan=z='min(zoom+0.0007,1.14)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=2560x1440:fps=30",
         f"scale=2880:1620:force_original_aspect_ratio=increase:flags=lanczos,crop=2880:1620,zoompan=z='if(lte(on,1),1.14,max(1.001,zoom-0.0007))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=2560x1440:fps=30",
-        f"scale=2960:1665:force_original_aspect_ratio=increase:flags=lanczos,crop=2960:1665,crop=2560:1440:x='(iw-2560)*on/{frames}':y='(ih-1440)/2'",
-        f"scale=2960:1665:force_original_aspect_ratio=increase:flags=lanczos,crop=2960:1665,crop=2560:1440:x='(iw-2560)*(1-on/{frames})':y='(ih-1440)/2'",
-        f"scale=2920:1642:force_original_aspect_ratio=increase:flags=lanczos,crop=2920:1642,crop=2560:1440:x='(iw-2560)*0.5*(1+sin(PI*on/{frames}))':y='(ih-1440)*(1-on/{frames})'",
+        f"scale=2960:1665:force_original_aspect_ratio=increase:flags=lanczos,crop=2960:1665,crop=2560:1440:x='(iw-2560)*n/{frames}':y='(ih-1440)/2'",
+        f"scale=2960:1665:force_original_aspect_ratio=increase:flags=lanczos,crop=2960:1665,crop=2560:1440:x='(iw-2560)*(1-n/{frames})':y='(ih-1440)/2'",
+        f"scale=2920:1642:force_original_aspect_ratio=increase:flags=lanczos,crop=2920:1642,crop=2560:1440:x='(iw-2560)*0.5*(1+sin(PI*n/{frames}))':y='(ih-1440)*(1-n/{frames})'",
         f"scale=2880:1620:force_original_aspect_ratio=increase:flags=lanczos,crop=2880:1620,zoompan=z='min(zoom+0.0006,1.12)':x='(iw-iw/zoom)*0.25':y='(ih-ih/zoom)*0.35':d={frames}:s=2560x1440:fps=30",
     ]
     transitions = ["slideleft", "smoothright", "slideright", "slideup", "smoothleft", "fade"]
