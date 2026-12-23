@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T07:50:40.595460+00:00",
+  "generated_at": "2026-12-23T15:25:52.238669+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,127 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 23,
+      "total_count": 33,
       "runs": [
+        {
+          "id": 51368397080,
+          "run_number": 5,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2026-12-23T15:25:34Z",
+          "updated_at": "2026-12-23T15:25:42Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51368397080"
+        },
+        {
+          "id": 51328091164,
+          "run_number": 12,
+          "name": "Stories of God Autopilot",
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T12:06:34Z",
+          "updated_at": "2026-12-23T12:09:43Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51328091164"
+        },
+        {
+          "id": 51328088325,
+          "run_number": 16,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T12:06:33Z",
+          "updated_at": "2026-12-23T12:07:18Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51328088325"
+        },
+        {
+          "id": 51327790478,
+          "run_number": 11,
+          "name": "Stories of God Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-23T12:05:02Z",
+          "updated_at": "2026-12-23T12:06:56Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51327790478"
+        },
+        {
+          "id": 51326543402,
+          "run_number": 10,
+          "name": "Stories of God Autopilot",
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-23T11:58:22Z",
+          "updated_at": "2026-12-23T12:01:02Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51326543402"
+        },
+        {
+          "id": 51325503184,
+          "run_number": 9,
+          "name": "Stories of God Autopilot",
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-23T11:52:40Z",
+          "updated_at": "2026-12-23T11:54:39Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51325503184"
+        },
+        {
+          "id": 51319337562,
+          "run_number": 8,
+          "name": "Stories of God Autopilot",
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-23T11:19:41Z",
+          "updated_at": "2026-12-23T11:27:07Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51319337562"
+        },
+        {
+          "id": 51319333898,
+          "run_number": 15,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T11:19:40Z",
+          "updated_at": "2026-12-23T11:20:33Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51319333898"
+        },
+        {
+          "id": 51316445772,
+          "run_number": 14,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T11:04:41Z",
+          "updated_at": "2026-12-23T11:05:34Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51316445772"
+        },
+        {
+          "id": 51280029157,
+          "run_number": 13,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T07:50:44Z",
+          "updated_at": "2026-12-23T07:51:32Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51280029157"
+        },
         {
           "id": 51279976478,
           "run_number": 4,
           "name": "Refresh Dashboard Snapshot",
           "event": "schedule",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2026-12-23T07:50:25Z",
-          "updated_at": "2026-12-23T07:50:33Z",
+          "updated_at": "2026-12-23T07:50:44Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51279976478"
         },
         {
@@ -1380,8 +1490,41 @@
       "repo": "harshmahilang7/film-stock-autopilot",
       "model": "nano2 (0 cr) / veo-lite",
       "fallback": "Sequential Wait Queue",
-      "total_count": 22,
+      "total_count": 25,
       "runs": [
+        {
+          "id": 51325655021,
+          "run_number": 25,
+          "name": "FILM_STOCK Cloud Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-23T11:53:29Z",
+          "updated_at": "2026-12-23T11:55:47Z",
+          "html_url": "https://github.com/harshmahilang7/film-stock-autopilot/actions/runs/51325655021"
+        },
+        {
+          "id": 51298052551,
+          "run_number": 24,
+          "name": "FILM_STOCK Cloud Autopilot",
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-23T09:28:29Z",
+          "updated_at": "2026-12-23T09:39:32Z",
+          "html_url": "https://github.com/harshmahilang7/film-stock-autopilot/actions/runs/51298052551"
+        },
+        {
+          "id": 51284675190,
+          "run_number": 23,
+          "name": "FILM_STOCK Cloud Autopilot",
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-23T08:17:00Z",
+          "updated_at": "2026-12-23T08:18:53Z",
+          "html_url": "https://github.com/harshmahilang7/film-stock-autopilot/actions/runs/51284675190"
+        },
         {
           "id": 51278473770,
           "run_number": 22,
@@ -1629,11 +1772,44 @@
   ],
   "lock": {
     "owner": null,
-    "released_by": "filmstock",
-    "released_at": "2026-12-23T07:42:57.486317+00:00",
-    "cooldown_until": "2026-12-23T07:47:57.486317+00:00"
+    "released_by": "endless-tape",
+    "released_at": "2026-12-23T12:06:52.698393+00:00",
+    "cooldown_until": "2026-12-23T12:11:52.698393+00:00",
+    "waiting": []
   },
   "lock_log": [
+    {
+      "date": "2026-12-23T12:06:53Z",
+      "message": "lock: release by endless-tape (cooldown 5m)"
+    },
+    {
+      "date": "2026-12-23T12:06:50Z",
+      "message": "lock: acquire by endless-tape (image/video generation)"
+    },
+    {
+      "date": "2026-12-23T11:55:45Z",
+      "message": "lock: release by filmstock (cooldown 5m)"
+    },
+    {
+      "date": "2026-12-23T11:54:50Z",
+      "message": "lock: acquire by filmstock"
+    },
+    {
+      "date": "2026-12-23T09:32:45Z",
+      "message": "lock: release by filmstock (cooldown 5m)"
+    },
+    {
+      "date": "2026-12-23T09:29:41Z",
+      "message": "lock: acquire by filmstock"
+    },
+    {
+      "date": "2026-12-23T08:18:49Z",
+      "message": "lock: release by filmstock (cooldown 5m)"
+    },
+    {
+      "date": "2026-12-23T08:18:27Z",
+      "message": "lock: acquire by filmstock"
+    },
     {
       "date": "2026-12-23T07:42:57Z",
       "message": "lock: release by filmstock (cooldown 5m)"
