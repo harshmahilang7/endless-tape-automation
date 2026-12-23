@@ -30,7 +30,6 @@ def _get_youtube_client():
         token_uri="https://oauth2.googleapis.com/token",
         client_id=cid,
         client_secret=csec,
-        scopes=SCOPES,
     )
     creds.refresh(Request())
     return build("youtube", "v3", credentials=creds)
@@ -98,11 +97,14 @@ def upload_package(work: Path, plan: dict, mode: str = "both", hours_ahead: int 
 
         pl_name = plan.get("playlist_name")
         if pl_name:
-            pl_id = _find_or_create_playlist(yt, pl_name)
-            yt.playlistItems().insert(
-                part="snippet",
-                body={"snippet": {"playlistId": pl_id, "resourceId": {"kind": "youtube#video", "videoId": vid}}},
-            ).execute()
+            try:
+                pl_id = _find_or_create_playlist(yt, pl_name)
+                yt.playlistItems().insert(
+                    part="snippet",
+                    body={"snippet": {"playlistId": pl_id, "resourceId": {"kind": "youtube#video", "videoId": vid}}},
+                ).execute()
+            except Exception as exc:
+                print(f"[upload] Playlist attach skipped: {exc}")
 
     if mode in ("short", "both") and (work / "final_short.mp4").exists() and plan.get("short"):
         short = plan["short"]
