@@ -213,6 +213,7 @@ def build_ae_lyrical_video(
     lyrics_text: str,
     deity_banners: list[str],
     whisper_path: Path | None = None,
+    cutouts_dir: Path | None = None,
     encoder: str = "h264_nvenc",
 ) -> Path:
     dur = float(subprocess.check_output(
@@ -223,7 +224,11 @@ def build_ae_lyrical_video(
 
     slide_paths = sorted([p for p in slides_dir.iterdir() if p.suffix.lower() in {".png", ".jpg"}], key=lambda p: p.name)
     vig_2820 = _make_vignette_and_rounded_matte(2820, 1586, radius=42)
-    matte_2k = _make_vignette_and_rounded_matte(W, H, radius=34)
+    # Fast uint8 rounded-corner border mask for 2K (0.2ms per frame vs float32 multiply)
+    matte_im = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(matte_im).rounded_rectangle([12, 12, W - 12, H - 12], radius=34, fill=255)
+    matte_u8 = np.array(matte_im, dtype=np.uint8)
+    matte_bgr = cv2.merge([matte_u8, matte_u8, matte_u8])
 
     slides: list[np.ndarray] = []
     accents: list[tuple[int, int, int]] = []
@@ -234,15 +239,19 @@ def build_ae_lyrical_video(
         im = np.clip(im.astype(np.float32) * vig_2820 * 0.88, 0, 255).astype(np.uint8)
         slides.append(im)
 
-    cutout_raw = cv2.imread(str(cutout_path), cv2.IMREAD_UNCHANGED)
-    if cutout_raw.shape[2] == 3:
-        cutout_raw = cv2.cvtColor(cutout_raw, cv2.COLOR_BGR2BGRA)
-    ch, cw = cutout_raw.shape[:2]
-    base_h = 1220
-    base_w = int(cw * (base_h / ch))
-    cutout_resized_raw = cv2.resize(cutout_raw, (base_w, base_h), interpolation=cv2.INTER_AREA)
-    # Pre-build scene-rim-lit cutouts (1 per accent)
-    cutouts_by_scene = [_defringe_and_rimlight(cutout_resized_raw, acc) for acc in accents]
+    # Load multiple distinct cutouts if cutouts_dir is provided, else single cutout_path
+    cutout_files = sorted([p for p in cutouts_dir.iterdir() if p.suffix.lower() == ".png"], key=lambda p: p.name) if (cutouts_dir and cutouts_dir.exists()) else [cutout_path]
+    cutouts_by_scene = []
+    for idx, acc in enumerate(accents):
+        cf = cutout_files[idx % len(cutout_files)]
+        c_raw = cv2.imread(str(cf), cv2.IMREAD_UNCHANGED)
+        if c_raw.shape[2] == 3:
+            c_raw = cv2.cvtColor(c_raw, cv2.COLOR_BGR2BGRA)
+        ch, cw = c_raw.shape[:2]
+        bh = 1220
+        bw = int(cw * (bh / ch))
+        c_res = cv2.resize(c_raw, (bw, bh), interpolation=cv2.INTER_AREA)
+        cutouts_by_scene.append(_defringe_and_rimlight(c_res, acc))
 
     logo_raw = cv2.imread(str(logo_path), cv2.IMREAD_UNCHANGED)
     logo_bgra = None
@@ -330,9 +339,10 @@ def build_ae_lyrical_video(
             pop_t = max(0.0, min(1.0, (s_local_t - 0.25) / 0.55))
             ease = 1.0 - (1.0 - pop_t) ** 3
             c_scale = 0.78 + 0.22 * ease + 0.012 * math.sin(2 * math.pi * t / 8.0)
-            cw_s = max(10, int(base_w * c_scale))
-            ch_s = max(10, int(base_h * c_scale))
-            cut_s = cv2.resize(cutouts_by_scene[s_idx], (cw_s, ch_s), interpolation=cv2.INTER_LINEAR)
+            c_src = cutouts_by_scene[s_idx]
+            cw_s = max(10, int(c_src.shape[1] * c_scale))
+            ch_s = max(10, int(c_src.shape[0] * c_scale))
+            cut_s = cv2.resize(c_src, (cw_s, ch_s), interpolation=cv2.INTER_LINEAR)
             if layout == 0:
                 cx = (W - cw_s) // 2 + int(14 * math.sin(2 * math.pi * t / 9.0))
             elif layout == 1:
@@ -379,7 +389,7 @@ def build_ae_lyrical_video(
                 _alpha_blit(frame, l_scaled, lx, ly, opacity=l_op)
 
             # Layer 6: Rounded Black Matte + Top-Right Endless Tape Logo
-            frame = np.clip(frame.astype(np.float32) * matte_2k, 0, 255).astype(np.uint8)
+            frame = cv2.min(frame, matte_bgr)
             if logo_bgra is not None:
                 _alpha_blit(frame, logo_bgra, W - logo_bgra.shape[1] - 54, 44, opacity=0.92)
 
@@ -400,6 +410,7 @@ def main() -> None:
     p.add_argument("--json", default="")
     p.add_argument("--whisper-sync", default=r"D:\ENDLESS_TAPE\automation\work\bhajan_25d\whisper_sync.json")
     p.add_argument("--cutout", default=r"D:\ENDLESS_TAPE\automation\work\bhajan_25d\cutouts\krishna_clean.png")
+    p.add_argument("--cutouts-dir", default="")
     p.add_argument("--logo", default=r"D:\ENDLESS_TAPE\assets\images\logo.png")
     p.add_argument("--out", required=True)
     p.add_argument("--encoder", default="h264_nvenc")
@@ -409,7 +420,7 @@ def main() -> None:
     meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
     lyrics_text = meta.get("lyrics", "ॐ नमो भगवते वासुदेवाय")
     deity = meta.get("deity", "श्री कृष्ण")
-    banners = [deity, "मुरली मनोहर", "जय श्री कृष्णा", "राधे कृष्ण"]
+    banners = meta.get("banners") or [deity, "मुरली मनोहर", "जय श्री कृष्णा", "राधे कृष्ण"]
     build_ae_lyrical_video(
         slides_dir=Path(args.slides_dir),
         audio_path=Path(args.audio),
@@ -419,6 +430,7 @@ def main() -> None:
         lyrics_text=lyrics_text,
         deity_banners=banners,
         whisper_path=Path(args.whisper_sync) if args.whisper_sync else None,
+        cutouts_dir=Path(args.cutouts_dir) if args.cutouts_dir else None,
         encoder=args.encoder,
     )
     print(f"[ae-lyrical] Render complete -> {args.out}")
