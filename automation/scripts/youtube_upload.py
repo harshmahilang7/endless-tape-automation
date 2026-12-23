@@ -144,6 +144,7 @@ def main() -> None:
     parser.add_argument("--title", default="")
     parser.add_argument("--description", default="")
     parser.add_argument("--tags", default="", help="Comma-separated tags")
+    parser.add_argument("--thumbnail", default="", help="Optional custom JPEG/PNG thumbnail path")
     parser.add_argument("--privacy", choices=["private", "unlisted", "public"], default="private")
     args = parser.parse_args()
 
@@ -162,6 +163,11 @@ def main() -> None:
             "status": status,
         }
         vid = _resumable_upload(yt, Path(args.video), body)
+        if args.thumbnail and Path(args.thumbnail).exists():
+            try:
+                yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(args.thumbnail))).execute()
+            except Exception as exc:
+                print(f"[upload] Warning: thumbnail upload failed: {exc}")
         print(f"[upload] Completed: {json.dumps({'video_id': vid})}")
         return
 

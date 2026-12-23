@@ -24,47 +24,39 @@ def _load_groq_key() -> str:
     raise RuntimeError("GROQ_API_KEY not found in environment or automation/.env")
 
 
-def generate_bhajan_pack(deity: str = "Shri Krishna", style: str = "Bhajan", duration_hours: int = 8) -> dict:
-    """Call Groq Llama-3.3-70B to produce original copyright-free lyrics + YouTube SEO metadata."""
-    key = _load_groq_key()
+def generate_bhajan_pack(
+    deity: str = "Shri Krishna",
+    style: str = "Bhajan",
+    duration_hours: int = 8,
+    checkpoint_path: Path | None = None,
+) -> dict:
+    """Call Groq with automatic rate-limit resume & completeness verification for lyrics + YouTube SEO."""
+    from groq_resilient import call_groq_complete_json, validate_seo_pack
+
     system_prompt = (
         "You are an expert Indian devotional songwriter and YouTube Bhakti SEO strategist. "
-        "Return ONLY valid JSON with keys: title, description, tags, lyrics. "
+        "Return ONLY valid JSON with keys: title, title_variants, thumbnail_variants, description, tags, lyrics. "
         "Rules: "
-        "1) Original, 100% copyright-free devotional lyrics in Devanagari Hindi (classic 1990s temple bhajan style with [Intro], [Chorus], [Verse 1], [Verse 2], [Outro]). "
-        "2) title: <= 95 chars, high-CTR Hindi + English devotional title mentioning deity and 2K / 8 Hour Peaceful Stream. "
-        "3) description: 1800 to 3200 characters (strictly under YouTube's 5000-character limit), rich Hindi+English devotional summary, listening benefits (meditation, morning puja, sleep), timestamps, and 8 relevant hashtags (#KrishnaBhajan #Bhajan #Devotional etc.). "
-        "4) tags: list of 18 high-ranking Hindi & English SEO tags."
+        "1) Original, 100% copyright-free devotional lyrics in natural Hinglish (with [Intro], [Chorus], [Verse 1], [Verse 2], [Outro], >= 80 words). "
+        "2) title: <= 95 chars, high-CTR Hinglish + English devotional title mentioning deity and 2K / Stream. "
+        "3) title_variants: list of 3 distinct clickable A/B title options (e.g. lyrical anthem, devotional bhakti, peaceful stream). "
+        "4) thumbnail_variants: list of 3 dicts [{'headline': 'UPPERCASE 1-2 WORDS', 'subhead': '3-5 Hinglish words'}, ...] for 3 distinct A/B thumbnails. "
+        "5) description: 1800 to 3200 characters (strictly under YouTube's 5000-character limit), rich Hinglish+English devotional summary, listening benefits (meditation, morning puja, sleep), timestamps, and 8 relevant hashtags. "
+        "6) tags: list of 18 high-ranking Hinglish, Hindi & English SEO tags."
     )
     user_prompt = (
-        f"Create a completely original {style} dedicated to {deity} for a {duration_hours}-hour 2K 2.5D peaceful devotional stream."
+        f"Create a completely original {style} dedicated to {deity} for a {duration_hours}-hour 2K 2.5D devotional stream."
     )
-    payload = {
-        "model": "openai/gpt-oss-120b",
-        "temperature": 0.7,
-        "response_format": {"type": "json_object"},
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-    }
-    req = urllib.request.Request(
-        GROQ_URL,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {key}",
-            "Content-Type": "application/json",
-            "User-Agent": "curl/8.0",
-        },
-        method="POST",
+    pack = call_groq_complete_json(
+        system_prompt,
+        user_prompt,
+        validate_seo_pack,
+        checkpoint_path=checkpoint_path,
+        temperature=0.7,
+        max_tokens=4096,
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    content = data["choices"][0]["message"]["content"]
-    pack = json.loads(content)
-    # Enforce YouTube 5000-char limit safely
     pack["description"] = str(pack.get("description", ""))[:4800]
-    pack["title"] = str(pack.get("title", f"{deity} {style} | 8 Hour 2K Peaceful Stream"))[:98]
+    pack["title"] = str(pack.get("title", f"{deity} {style} | 2K Devotional Stream"))[:98]
     return pack
 
 

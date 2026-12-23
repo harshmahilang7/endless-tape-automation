@@ -74,6 +74,42 @@ def fetch_recent_titles(creds: Credentials | None, limit: int = 50) -> list[str]
         return []
 
 
+def _fetch_v3_channel_top_videos(creds: Credentials, limit: int = 8) -> list[dict[str, Any]]:
+    """Fallback ranker using YouTube Data API v3 channel video stats when Analytics scope is unavailable."""
+    try:
+        yt = build("youtube", "v3", credentials=creds)
+        ch = yt.channels().list(part="contentDetails", mine=True).execute()
+        items = ch.get("items", [])
+        if not items:
+            return []
+        uploads_id = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+        pl = yt.playlistItems().list(part="contentDetails", playlistId=uploads_id, maxResults=35).execute()
+        vid_ids = [it["contentDetails"]["videoId"] for it in pl.get("items", []) if it.get("contentDetails", {}).get("videoId")]
+        if not vid_ids:
+            return []
+        vids = yt.videos().list(part="snippet,statistics", id=",".join(vid_ids[:35])).execute()
+        scored: list[dict[str, Any]] = []
+        for v in vids.get("items", []):
+            st = v.get("statistics", {})
+            views = int(st.get("viewCount", 0) or 0)
+            likes = int(st.get("likeCount", 0) or 0)
+            comments = int(st.get("commentCount", 0) or 0)
+            scored.append({
+                "video_id": v["id"],
+                "title": v["snippet"]["title"],
+                "views": views,
+                "likes": likes,
+                "comments": comments,
+                "tags": (v["snippet"].get("tags") or [])[:8],
+                "score": views + likes * 10 + comments * 20,
+            })
+        scored.sort(key=lambda x: x["score"], reverse=True)
+        return scored[:limit]
+    except Exception as exc:
+        print(f"[brain] Warning: YouTube v3 stats fallback failed: {exc}")
+        return []
+
+
 def fetch_top_winners(creds: Credentials | None, days: int = 90, limit: int = 8) -> list[dict[str, Any]]:
     if not creds:
         return []
@@ -91,24 +127,23 @@ def fetch_top_winners(creds: Credentials | None, days: int = 90, limit: int = 8)
             maxResults=limit,
         ).execute()
         rows = resp.get("rows", [])
-        if not rows:
-            return []
-        yt = build("youtube", "v3", credentials=creds)
-        vid_ids = [r[0] for r in rows]
-        vids = yt.videos().list(part="snippet", id=",".join(vid_ids)).execute()
-        titles = {v["id"]: v["snippet"]["title"] for v in vids.get("items", [])}
-        return [
-            {
-                "video_id": r[0],
-                "title": titles.get(r[0], r[0]),
-                "minutes_watched": r[1],
-                "views": r[2],
-            }
-            for r in rows
-        ]
+        if rows:
+            yt = build("youtube", "v3", credentials=creds)
+            vid_ids = [r[0] for r in rows]
+            vids = yt.videos().list(part="snippet", id=",".join(vid_ids)).execute()
+            titles = {v["id"]: v["snippet"]["title"] for v in vids.get("items", [])}
+            return [
+                {
+                    "video_id": r[0],
+                    "title": titles.get(r[0], r[0]),
+                    "minutes_watched": r[1],
+                    "views": r[2],
+                }
+                for r in rows
+            ]
     except Exception as exc:
-        print(f"[brain] Warning: could not fetch analytics winners: {exc}")
-        return []
+        print(f"[brain] Analytics API unavailable ({exc}); switching to YouTube v3 channel video ranking.")
+    return _fetch_v3_channel_top_videos(creds, limit=limit)
 
 
 def fetch_youtube_suggest(seeds: list[str] | None = None) -> list[str]:
@@ -136,43 +171,35 @@ def fetch_youtube_suggest(seeds: list[str] | None = None) -> list[str]:
     return list(dict.fromkeys(suggestions))
 
 
-def _call_groq_json(prompt: str) -> dict[str, Any]:
-    keys = _get_groq_keys()
-    last_err: Exception | None = None
-    for idx, key in enumerate(keys):
-        try:
-            client = Groq(api_key=key)
-            resp = client.chat.completions.create(
-                model=MODEL_NAME,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": (
-                            "You are a deeply respectful, authentic Hindu mythological & devotional storyteller. "
-                            "Stay strictly faithful to traditional Puranas, Valmiki Ramayana, Mahabharata, and Srimad Bhagavatam. "
-                            "Never distort scriptures, invent disrespectful plots, or include anything offensive to Hindu deities or devotees. "
-                            "Return ONLY valid JSON with no markdown fences or extra commentary."
-                        ),
-                    },
-                    {"role": "user", "content": prompt},
-                ],
-                temperature=0.75,
-                max_tokens=8192,
-                response_format={"type": "json_object"},
-            )
-            text = resp.choices[0].message.content or "{}"
-            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
-            return json.loads(text)
-        except Exception as exc:
-            print(f"[brain] Groq key #{idx + 1} failed: {exc}")
-            last_err = exc
-    raise RuntimeError(f"All Groq API keys failed: {last_err}")
+def _call_groq_json(
+    prompt: str,
+    expected_chapters: int = 8,
+    expected_words_per_chapter: int = 120,
+    checkpoint_path: Path | None = None,
+) -> dict[str, Any]:
+    from groq_resilient import call_groq_complete_json, validate_story_plan
+
+    sys_msg = (
+        "You are a deeply respectful, authentic Hindu mythological & devotional storyteller. "
+        "Stay strictly faithful to traditional Puranas, Valmiki Ramayana, Mahabharata, and Srimad Bhagavatam. "
+        "Never distort scriptures, invent disrespectful plots, or include anything offensive to Hindu deities or devotees. "
+        "Produce EVERY chapter completely at full word length without summarizing or truncating."
+    )
+    return call_groq_complete_json(
+        sys_msg,
+        prompt,
+        lambda p: validate_story_plan(p, expected_chapters, expected_words_per_chapter),
+        checkpoint_path=checkpoint_path,
+        temperature=0.75,
+        max_tokens=8192,
+    )
 
 
 def generate_story_plan(
     duration_minutes: int = 15,
     language: str = "en",
     custom_topic: str = "",
+    checkpoint_path: Path | None = None,
 ) -> dict[str, Any]:
     creds = _get_youtube_creds()
     recent_titles = fetch_recent_titles(creds)
@@ -210,9 +237,11 @@ REQUIREMENTS:
 - `hook_emotion`: one of ["curious", "dark_documentary", "emotional", "shoke", "extremely_excited"].
 - Exactly {num_chapters} chapters for the long-form story, each narration ~{words_per_chapter} words (vivid, emotional, viral documentary storytelling pacing — short punchy sentences, zero filler) and an `emotion` field choosing the best match from ["dark_documentary", "emotional", "relaxed", "curious", "angry", "angry_crying", "attitude", "celebrating", "cold_and_emotionless", "confused", "evil_teasing_laugh", "evil_villain", "exhausted", "extremely_excited", "flirting", "frustrated", "hasne_wala", "innocent", "loud_screaming", "nervous", "pleading", "romantic", "rone_wala", "sarcastic", "scared_voice", "secret_whispering", "shoke", "sleepy", "sudden_emotional_switch", "uncontrollable_laughing"].
 - Each chapter MUST have a `shots` array of **3 distinct English image prompts** (Shot 1: wide establishing shot, Shot 2: medium character interaction, Shot 3: expressive close-up/reaction shot) styled as: "Photorealistic 3D-CGI cinematic ancient Indian storytelling still, warm golden-hour or firelit lighting, shallow depth of field, rich skin/cloth/mud-hut/temple textures, expressive faces, NO text or watermarks". Also include `image_prompt` equal to `shots[0]`.
-- `title`: SEO-optimized <= 75 chars.
+- `title`: best primary SEO-optimized <= 75 chars.
+- `title_variants`: list of 3 distinct clickable A/B title options (curiosity, devotional reverence, epic scale — each <= 80 chars).
 - `thumb_text`: 2-4 punchy uppercase words for the thumbnail.
 - `thumb_subtitle`: 3-6 words subtitle.
+- `thumbnail_variants`: list of 3 dicts `[{'headline': '...', 'subhead': '...'}, ...]` for 3-way A/B thumbnail testing.
 - `playlist_name`: matching deity/category playlist (e.g. "Stories of Lord Krishna", "Stories of Lord Shiva", "Ramayana Chronicles", "Sacred Puranic Tales").
 - `music_mood`: one of ["devotional_flute", "temple_ambient", "cosmic_om", "peaceful_harp"].
 - `nature_prompt`: short keyword like "gentle rain", "temple river", "sacred fire", or "" if none needed.
@@ -256,7 +285,12 @@ Return STRICT JSON matching this schema:
   "tags": ["..."]
 }}
 """
-    plan = _call_groq_json(prompt)
+    plan = _call_groq_json(
+        prompt,
+        expected_chapters=num_chapters,
+        expected_words_per_chapter=words_per_chapter,
+        checkpoint_path=checkpoint_path,
+    )
     plan.setdefault("duration_minutes", duration_minutes)
     plan.setdefault("voice", voice)
     return plan
@@ -276,6 +310,7 @@ def main() -> None:
         duration_minutes=max(10, min(30, args.duration)),
         language=args.language,
         custom_topic=args.topic,
+        checkpoint_path=out_path,
     )
     out_path.write_text(json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"[brain] Saved story plan ({len(plan.get('chapters', []))} chapters) -> {out_path}")

@@ -591,6 +591,11 @@ def main() -> None:
     ref_wav = Path(args.ref_voice) if args.ref_voice else None
     gflow_profile = args.gflow_profile.strip()
 
+    from bhajan_modern_pipeline import check_flow_credits, find_gflow_bin, VIDEO_MIN_CREDITS
+    live_credits = check_flow_credits(find_gflow_bin(), gflow_profile or "endless-tape")
+    allow_hybrid_video = live_credits > VIDEO_MIN_CREDITS
+    print(f"[media] Flow credits={live_credits} (threshold > {VIDEO_MIN_CREDITS}) -> hybrid video={'ON' if allow_hybrid_video else 'OFF'}")
+
     bgm_file = Path("assets/bgm.mp3")
     if not bgm_file.exists():
         bgm_file = Path("assets/bgm.wav")
@@ -619,7 +624,7 @@ def main() -> None:
                 if not img_path.exists():
                     generate_gflow_image(s_prompt, img_path, aspect="16:9", strict=args.strict_gflow, profile=gflow_profile)
                 vid_path = img_path.with_suffix(".mp4")
-                should_animate = args.credit_mode == "full" or (args.credit_mode == "hybrid" and idx == 0 and s_idx == 0)
+                should_animate = args.credit_mode == "full" or (args.credit_mode == "hybrid" and allow_hybrid_video and idx == 0 and s_idx == 0)
                 if should_animate and not vid_path.exists():
                     motion_prompt = f"Gentle cinematic camera push-in, subtle natural character breathing and blinking, warm flickering light, {s_prompt}"
                     generate_gflow_video_clip(
@@ -646,6 +651,18 @@ def main() -> None:
             logo_path=logo_path if (logo_path and logo_path.exists()) else None,
             dark_logo_path=dark_logo_path if (dark_logo_path and dark_logo_path.exists()) else None,
         )
+        try:
+            from ab_thumbnails import build_ab_package
+            scene_imgs = sorted((work / "images").glob("scene_*_0.png")) or sorted((work / "images").glob("scene_*.png"))
+            t_vars = plan.get("title_variants") or [plan.get("title", "Divine Story")]
+            th_vars = plan.get("thumbnail_variants") or [
+                {"headline": plan.get("thumb_text", "DIVINE STORY"), "subhead": plan.get("thumb_subtitle", "")}
+            ]
+            if scene_imgs:
+                scene_items = [{"bg_path": str(p), "align": "left"} for p in scene_imgs]
+                build_ab_package(work, scene_items, t_vars, th_vars, logo_path=logo_path if (logo_path and logo_path.exists()) else None)
+        except Exception as exc:
+            print(f"[media] Warning: A/B thumbnail generation skipped: {exc}")
 
     if args.mode in ("short", "both") and plan.get("short"):
         short = plan["short"]
@@ -660,7 +677,7 @@ def main() -> None:
                     profile=gflow_profile,
                 )
             s_vid = s_img.with_suffix(".mp4")
-            should_animate = args.credit_mode == "full" or (args.credit_mode == "hybrid" and idx == 0)
+            should_animate = args.credit_mode == "full" or (args.credit_mode == "hybrid" and allow_hybrid_video and idx == 0)
             if should_animate and not s_vid.exists():
                 motion_prompt = f"Cinematic subtle character motion, gentle camera push-in, warm glowing atmosphere, {p}"
                 generate_gflow_video_clip(

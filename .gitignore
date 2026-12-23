@@ -2,6 +2,7 @@
 .venv311/
 .env
 automation/.env
+config/secrets.json
 **/__pycache__/
 *.pyc
 automation/work/
