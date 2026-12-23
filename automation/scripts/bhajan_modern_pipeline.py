@@ -735,16 +735,16 @@ def build_promo_reel_9x16(
       text-shadow: 0 2px 4px rgba(0,0,0,0.95);
     }}
     .cta {{
-      display: inline-block; margin-top: 24px; padding: 16px 32px; border-radius: 16px; white-space: nowrap;
+      display: inline-block; margin-top: 24px; padding: 18px 42px; border-radius: 16px; white-space: nowrap;
       background: linear-gradient(90deg, #FFE082, #FF8F00); color: #1A0800;
-      font-family: 'Impact', 'Arial Black', sans-serif; font-size: 35px; letter-spacing: 1.5px;
+      font-family: 'Impact', 'Arial Black', sans-serif; font-size: 42px; letter-spacing: 2px;
       box-shadow: 0 8px 26px rgba(0,0,0,0.75);
     }}
     .logo {{ position: absolute; top: 56px; right: 56px; width: 112px; height: 112px; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.85)); }}
     </style></head><body>
       {logo_uri}
       <div class="top-box"><div class="pill">SONG OUT NOW • 2K</div><div class="hero">{safe_deity}</div></div>
-      <div class="bot-box"><div class="sub">{safe_title}</div><div class="cta">WATCH FULL SONG ▶ LINK IN DESCRIPTION</div></div>
+      <div class="bot-box"><div class="sub">{safe_title}</div><div class="cta">WATCH FULL SONG ▶ LINK IN DES.</div></div>
     </body></html>"""
 
     with sync_playwright() as p:

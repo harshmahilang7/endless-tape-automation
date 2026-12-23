@@ -40,10 +40,11 @@ jobs:
 
       - name: Install system tools & fonts
         run: |
-          if ! command -v ffmpeg >/dev/null 2>&1 || [ ! -d /usr/share/fonts/truetype/liberation ]; then
+          if ! command -v ffmpeg >/dev/null 2>&1; then
             sudo apt-get update -qq
             sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-dejavu-core fonts-liberation
           fi
+          ffmpeg -version | head -n 1
 
       - name: Install Python dependencies & Chromium
         run: |
