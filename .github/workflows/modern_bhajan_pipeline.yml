@@ -19,7 +19,7 @@ on:
       profile:
         description: 'gflow profile name'
         required: false
-        default: 'mahilangharsh4'
+        default: 'iamkavyanairr'
       build_8h:
         description: 'Build 8-hour 2K stream + schedule +96h upload'
         required: false

@@ -1551,7 +1551,7 @@ def _normalize_scenes_spec(song_meta: dict) -> list[dict]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run Modern 2K Hinglish Kinetic Bhajan Pipeline.")
     parser.add_argument("--work-dir", default=r"D:\ENDLESS_TAPE\automation\work\final_bhajan_prod")
-    parser.add_argument("--profile", default="mahilangharsh4")
+    parser.add_argument("--profile", default="iamkavyanairr")
     parser.add_argument("--encoder", choices=["auto", "h264_nvenc", "libx264"], default="auto")
     parser.add_argument("--out-mp4", default="")
     parser.add_argument("--stage", choices=["all", "align", "images", "motion", "render"], default="all")

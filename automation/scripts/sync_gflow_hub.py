@@ -5,8 +5,8 @@ Chrome profiles seamlessly to Linux Ubuntu Chromium (`--password-store=basic`) v
 encrypted Playwright `portable_state.json` inside `gflow_linux.tgz.enc`.
 
 Usage (Windows):
-  python automation/scripts/sync_gflow_hub.py --profile mahilangharsh4
-  python automation/scripts/sync_gflow_hub.py --profile mahilangharsh4 --login
+  python automation/scripts/sync_gflow_hub.py --profile iamkavyanairr
+  python automation/scripts/sync_gflow_hub.py --profile iamkavyanairr --login
 
 Usage (Linux CI Step 6):
   python automation/scripts/sync_gflow_hub.py --hydrate-linux
@@ -258,7 +258,7 @@ def _pack_profile_tar_gz(gflow_root: Path, profile: str, out_tgz: Path, portable
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Refresh Google Flow auth & sync encrypted gflow_linux.tgz.enc to gflow-hub.")
-    parser.add_argument("--profile", default="mahilangharsh4", help="gflow profile name to login/package")
+    parser.add_argument("--profile", default="iamkavyanairr", help="gflow profile name to login/package")
     parser.add_argument("--login", action="store_true", help="Open Chrome via `gflow auth login --browser chrome` first")
     parser.add_argument("--account", default="", help="Optional Google account email assertion for gflow auth login")
     parser.add_argument("--open", dest="open_browser", action="store_true", help="Open existing profile browser to pass 'Confirm it is you'")
