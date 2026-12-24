@@ -69,6 +69,20 @@ if not wav_out.exists() or wav_out.stat().st_size < 200_000:
     print("[colab-gen] set_use_lora:", dit.set_use_lora(True), flush=True)
     print("[colab-gen] set_lora_scale:", dit.set_lora_scale(0.45), flush=True)
 
+    def _set_handler_dtype(handler, target_dtype, target_dev="cuda"):
+        handler.dtype = target_dtype
+        if getattr(handler, "model", None) is not None:
+            handler._recursive_to_device(handler.model, target_dev, target_dtype)
+            for b in handler.model.buffers():
+                if b is not None and b.is_floating_point():
+                    b.data = b.data.to(device=target_dev, dtype=target_dtype)
+        if getattr(handler, "silence_latent", None) is not None:
+            sl_dev = "cuda" if target_dev == "cuda" else "cpu"
+            handler.silence_latent = handler.silence_latent.to(device=sl_dev, dtype=target_dtype)
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
     llm = LLMHandler()
     lm_ok = False
     # Prefer 0.6B first so free Colab 12.7 GB host RAM + 15 GB T4 VRAM never OOMs.
@@ -92,32 +106,63 @@ if not wav_out.exists() or wav_out.stat().st_size < 200_000:
         except Exception as lm_exc:
             print(f"[colab-gen] LM ({lm_name}) warning: {lm_exc}", flush=True)
 
-    params = GenerationParams(
-        task_type="text2music",
-        thinking=bool(lm_ok),
-        caption=meta.get(
-            "audio_caption",
-            "Modern studio Indian devotional bhajan, soulful vocals, bamboo bansuri, acoustic tabla, dholak, harmonium, manjira",
-        ),
-        lyrics=meta["lyrics"],
-        bpm=max(68, min(78, int(meta.get("bpm", 74)))),
-        vocal_language="hi",
-        duration=dur,
-        inference_steps=8,
-        guidance_scale=1.0,
-    )
     out_dir = Path("/content/bhajan_out")
     out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"[colab-gen] Generating {dur}s song (thinking={lm_ok})...", flush=True)
-    res = generate_music(
-        dit,
-        llm,
-        params=params,
-        config=GenerationConfig(batch_size=1, audio_format="wav", use_random_seed=True),
-        save_dir=str(out_dir),
+    caption_txt = meta.get(
+        "audio_caption",
+        "Modern studio Indian devotional bhajan, soulful vocals, bamboo bansuri, acoustic tabla, dholak, harmonium, manjira",
     )
+    bpm_val = max(68, min(78, int(meta.get("bpm", 74))))
+
+    strategies = [
+        ("float32 + RagaLoRA + LM", torch.float32, True, bool(lm_ok), False),
+        ("bfloat16 + RagaLoRA + LM", torch.bfloat16, True, bool(lm_ok), False),
+        ("float32 base + CPU-offload", torch.float32, False, bool(lm_ok), True),
+        ("bfloat16 base + no-LM", torch.bfloat16, False, False, True),
+    ]
+    res = None
+    last_gen_err = ""
+    for label, target_dtype, keep_lora, use_think, offload_dit in strategies:
+        try:
+            dit.offload_dit_to_cpu = offload_dit
+            if not keep_lora and getattr(dit, "lora_loaded", False):
+                print(f"[colab-gen] Unloading LoRA for fallback strategy: {label}", flush=True)
+                dit.unload_lora()
+            _set_handler_dtype(dit, target_dtype, "cpu" if offload_dit else "cuda")
+            if offload_dit:
+                os.environ["ACESTEP_VAE_ON_CPU"] = "1"
+            params = GenerationParams(
+                task_type="text2music",
+                thinking=use_think,
+                caption=caption_txt,
+                lyrics=meta["lyrics"],
+                bpm=bpm_val,
+                vocal_language="hi",
+                duration=dur,
+                inference_steps=8,
+                guidance_scale=1.0,
+            )
+            print(f"[colab-gen] Generating {dur}s song [{label}]...", flush=True)
+            res = generate_music(
+                dit,
+                llm,
+                params=params,
+                config=GenerationConfig(batch_size=1, audio_format="wav", use_random_seed=True),
+                save_dir=str(out_dir),
+            )
+            if getattr(res, "success", False) and getattr(res, "audios", None):
+                break
+            last_gen_err = f"success={getattr(res, 'success', None)}, error={getattr(res, 'error', None)}"
+            print(f"[colab-gen] Strategy [{label}] did not produce audio: {last_gen_err}", flush=True)
+        except Exception as strat_exc:
+            last_gen_err = str(strat_exc)
+            print(f"[colab-gen] Strategy [{label}] exception: {last_gen_err}", flush=True)
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
     src_audio = None
-    if getattr(res, "audios", None):
+    if res is not None and getattr(res, "audios", None):
         first = res.audios[0]
         if isinstance(first, dict):
             src_audio = first.get("path") or first.get("file") or first.get("audio_path")
@@ -128,10 +173,7 @@ if not wav_out.exists() or wav_out.stat().st_size < 200_000:
         if wavs:
             src_audio = wavs[-1]
     if not src_audio or not Path(src_audio).exists():
-        raise RuntimeError(
-            f"ACE-Step did not produce wav (success={getattr(res, 'success', None)}, "
-            f"error={getattr(res, 'error', None)}, status={getattr(res, 'status_message', None)})"
-        )
+        raise RuntimeError(f"ACE-Step did not produce wav across all T4 precision strategies ({last_gen_err})")
     shutil.copy2(src_audio, str(wav_out))
     print(f"[colab-gen] Saved {wav_out} ({wav_out.stat().st_size // 1024} KB) in {time.monotonic() - t0:.1f}s", flush=True)
     del dit, llm
