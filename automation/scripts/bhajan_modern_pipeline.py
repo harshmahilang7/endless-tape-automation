@@ -688,10 +688,11 @@ def split_whisper_chunks(whisper_json: Path, gap_threshold_s: float = 1.8) -> li
     return cleaned
 
 
-def _clean_hinglish_lines(raw_lyrics: str) -> list[str]:
+def _clean_hinglish_lines(raw_lyrics: str | list[str]) -> list[str]:
     lines = []
-    for raw in raw_lyrics.splitlines():
-        txt = re.sub(r"\[[^\]]+\]", "", raw).strip().rstrip(",;:")
+    rows = raw_lyrics if isinstance(raw_lyrics, list) else str(raw_lyrics or "").splitlines()
+    for raw in rows:
+        txt = re.sub(r"\[[^\]]+\]", "", str(raw)).strip().rstrip(",;:")
         if txt:
             lines.append(txt)
     return lines

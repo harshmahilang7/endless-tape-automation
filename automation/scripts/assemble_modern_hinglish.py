@@ -559,10 +559,10 @@ def build_modern_video(
                 _blit_hero_banner()
 
             # Layer 4: Synced Hinglish Lyrics in CV-verified calm blank pocket (always 100% readable)
-            while cur_l < len(lyric_events) - 1 and t > lyric_events[cur_l]["end"]:
+            while lyric_events and cur_l < len(lyric_events) - 1 and t > lyric_events[cur_l]["end"]:
                 cur_l += 1
-            ev = lyric_events[cur_l]
-            if ev["start"] <= t <= ev["end"]:
+            ev = lyric_events[cur_l] if lyric_events else None
+            if ev is not None and ev["start"] <= t <= ev["end"]:
                 lt = t - ev["start"]
                 fin = min(1.0, lt / 0.28)
                 fout = min(1.0, max(0.0, (ev["end"] - t) / 0.24))
