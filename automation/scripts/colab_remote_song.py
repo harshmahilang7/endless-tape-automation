@@ -187,7 +187,7 @@ if not wav_out.exists() or wav_out.stat().st_size < 200_000:
 
 
 _REMOTE_WORKER = r"""
-import gc, json, os, shutil, subprocess, sys, traceback, wave
+import gc, glob, json, os, shutil, subprocess, sys, traceback, wave
 from pathlib import Path
 
 WORK = Path("/content/bhajan_remote")
@@ -261,12 +261,65 @@ def _load_audio_16k_f32(wav_path: Path):
         arr = np.interp(x_new, x_old, arr).astype(np.float32)
     return np.clip(arr.astype(np.float32, copy=False), -1.0, 1.0)
 
-_WHISPER_SYNC_HELPER = '''import gc, json, sys, numpy as np
+def _discover_cuda_lib_dirs() -> list[str]:
+    patterns = [
+        "/usr/local/lib/python*/dist-packages/nvidia/*/lib",
+        "/usr/lib/python*/dist-packages/nvidia/*/lib",
+        "/content/ACE-Step-1.5/.venv/lib/python*/site-packages/nvidia/*/lib",
+        "/usr/local/cuda*/targets/x86_64-linux/lib",
+        "/usr/local/cuda*/lib64",
+    ]
+    dirs: list[str] = []
+    for pat in patterns:
+        for match in sorted(glob.glob(pat)):
+            p = Path(match)
+            if p.is_dir() and match not in dirs:
+                dirs.append(match)
+    return dirs
+
+def _ensure_cublas12_env() -> dict[str, str]:
+    dirs = _discover_cuda_lib_dirs()
+    has_cublas12 = any((Path(d) / "libcublas.so.12").exists() for d in dirs)
+    has_cudnn9 = any(list(Path(d).glob("libcudnn*.so.9*")) for d in dirs)
+    if not (has_cublas12 and has_cudnn9):
+        print("[colab-worker] Installing nvidia-cublas-cu12 / nvidia-cudnn-cu12 runtime libs...", flush=True)
+        try:
+            _sh("pip install -q nvidia-cublas-cu12 nvidia-cudnn-cu12")
+            dirs = _discover_cuda_lib_dirs()
+        except Exception as pip_exc:
+            print(f"[colab-worker] CUDA wheel lookup warning ({pip_exc})", flush=True)
+    env = os.environ.copy()
+    existing = [x for x in env.get("LD_LIBRARY_PATH", "").split(":") if x]
+    merged: list[str] = []
+    for d in dirs + existing:
+        if d and d not in merged:
+            merged.append(d)
+    if merged:
+        env["LD_LIBRARY_PATH"] = ":".join(merged)
+    print(f"[colab-worker] CUDA lib dirs discovered={len(dirs)} (libcublas.so.12={any((Path(d) / 'libcublas.so.12').exists() for d in dirs)})", flush=True)
+    return env
+
+_WHISPER_SYNC_HELPER = '''import ctypes, gc, json, os, sys, numpy as np
 from pathlib import Path
-from faster_whisper import WhisperModel
 
 dev = sys.argv[1] if len(sys.argv) > 1 else "cpu"
 ctype = "float16" if dev == "cuda" else "int8"
+
+if dev == "cuda":
+    rtld_global = getattr(ctypes, "RTLD_GLOBAL", 0)
+    lib_dirs = [Path(p) for p in os.environ.get("LD_LIBRARY_PATH", "").split(":") if p]
+    for soname in ("libcublasLt.so.12", "libcublas.so.12", "libcudnn_ops.so.9", "libcudnn.so.9"):
+        for d in lib_dirs:
+            cand = d / soname
+            if cand.exists():
+                try:
+                    ctypes.CDLL(str(cand), mode=rtld_global)
+                    break
+                except Exception:
+                    pass
+
+from faster_whisper import WhisperModel
+
 work = Path("/content/bhajan_remote")
 audio_np = np.load(str(work / "audio_16k.npy"))
 wm = WhisperModel("small", device=dev, compute_type=ctype)
@@ -314,9 +367,10 @@ try:
         np.save(str(npy_path), audio_np)
         sync_script = WORK / "whisper_sync.py"
         sync_script.write_text(_WHISPER_SYNC_HELPER, encoding="utf-8")
+        w_env = _ensure_cublas12_env()
         for dev in ("cuda", "cpu"):
             print(f"[colab-worker] Running Faster-Whisper word sync on {dev.upper()} ({len(audio_np) / 16000:.1f}s)...", flush=True)
-            w_proc = subprocess.run([sys.executable, "-u", str(sync_script), dev], capture_output=True, text=True)
+            w_proc = subprocess.run([sys.executable, "-u", str(sync_script), dev], env=w_env, capture_output=True, text=True)
             if w_proc.stdout.strip():
                 print(w_proc.stdout.strip()[-1000:], flush=True)
             if w_proc.returncode == 0 and whisper_out.exists():
