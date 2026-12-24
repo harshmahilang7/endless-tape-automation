@@ -250,6 +250,122 @@ def render_viral_thumbnails(jobs: list[dict], logo_path: Path | None = None) -> 
     return out_paths
 
 
+def _score_thumbnail_visual(jpg_path: Path, item: dict) -> dict[str, float]:
+    """Measure objective sharpness, tonal contrast, color vibrancy, and full-bleed cleanness on rendered 1280x720 thumbnail."""
+    bgr = cv2.imread(str(jpg_path))
+    if bgr is None or bgr.size == 0:
+        return {"visual_score": 0.0, "sharpness": 0.0, "contrast": 0.0, "vibrancy": 0.0, "border_penalty": -30.0}
+
+    h, w = bgr.shape[:2]
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    # Focus sharpness weighted toward portrait/hero core
+    core = gray[int(0.08 * h):int(0.92 * h), int(0.08 * w):int(0.95 * w)]
+    lap_var = float(cv2.Laplacian(core, cv2.CV_64F).var())
+    sharpness = min(100.0, lap_var / 9.0)
+
+    p8, p92 = float(np.percentile(gray, 8)), float(np.percentile(gray, 92))
+    contrast = min(100.0, max(0.0, (p92 - p8) / 2.25))
+
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    vibrancy = min(100.0, float(np.mean(hsv[:, :, 1])) / 1.85)
+
+    # Check outer 1.5% border rows/cols for dull uniform picture-frame edges
+    pad_y, pad_x = max(4, int(0.015 * h)), max(4, int(0.015 * w))
+    rim_vals = np.concatenate([
+        gray[:pad_y, :].ravel(),
+        gray[-pad_y:, :].ravel(),
+        gray[:, :pad_x].ravel(),
+        gray[:, -pad_x:].ravel(),
+    ])
+    rim_std = float(np.std(rim_vals))
+    rim_mean = float(np.mean(rim_vals))
+    border_penalty = -18.0 if (rim_std < 8.0 and (rim_mean > 195.0 or rim_mean < 6.0)) else 0.0
+
+    # Extra foreground richness bonus if scene had crisp foreground cutout
+    fg_bonus = 6.0 if item.get("fg_path") else 0.0
+    score = 0.42 * sharpness + 0.30 * contrast + 0.22 * vibrancy + fg_bonus + border_penalty
+    return {
+        "visual_score": round(max(0.0, min(100.0, score)), 2),
+        "sharpness": round(sharpness, 2),
+        "contrast": round(contrast, 2),
+        "vibrancy": round(vibrancy, 2),
+        "border_penalty": round(border_penalty, 2),
+    }
+
+
+def _pick_best_ab_indices(
+    title_variants: list[str],
+    thumbnail_variants: list[dict[str, str]],
+    visual_metrics: list[dict[str, float]],
+    *,
+    is_8h: bool,
+) -> tuple[int, int, str]:
+    """Analyze all 3 Title & Thumbnail candidates via visual quality + Groq CTR critic and return `(best_title_idx, best_thumb_idx, reason)`."""
+    n_t = max(1, min(3, len(title_variants)))
+    n_v = max(1, min(3, len(visual_metrics)))
+
+    best_vis_idx = max(range(n_v), key=lambda i: visual_metrics[i].get("visual_score", 0.0))
+    fallback_t_idx = max(
+        range(n_t),
+        key=lambda i: (15.0 if 38 <= len(title_variants[i]) <= 88 else 0.0)
+        + (8.0 if ("|" in title_variants[i] or "–" in title_variants[i] or "—" in title_variants[i]) else 0.0)
+        - i * 0.5,
+    )
+
+    try:
+        from groq_resilient import call_groq_complete_json
+
+        candidates_summary = {
+            "mode": "8_hour_sleep_meditation_stream" if is_8h else "single_2k_devotional_song",
+            "titles": [{"idx": i, "title": title_variants[i]} for i in range(n_t)],
+            "thumbnails": [
+                {
+                    "idx": i,
+                    "headline": str((thumbnail_variants[i] if i < len(thumbnail_variants) else {}).get("headline", "")),
+                    "subhead": str((thumbnail_variants[i] if i < len(thumbnail_variants) else {}).get("subhead", "")),
+                    "pill": str((thumbnail_variants[i] if i < len(thumbnail_variants) else {}).get("pill", "")),
+                    **visual_metrics[i],
+                }
+                for i in range(n_v)
+            ],
+        }
+        sys_p = (
+            "You are a senior YouTube India devotional CTR strategist selecting the SINGLE winning title index and SINGLE winning thumbnail index "
+            "out of 3 candidates for official YouTube Data API upload (because API uploads 1 title and 1 thumbnail). "
+            "Return strict JSON with keys: `best_title_idx` (int 0..2), `best_thumb_idx` (int 0..2), `reason` (concise <140 char string). "
+            "Prefer specific, emotionally gripping titles (no generic fluff) AND the thumbnail with strong visual_score + high sharpness/contrast + punchy headline hook."
+        )
+
+        def _val(obj: dict) -> tuple[bool, str]:
+            bt = obj.get("best_title_idx")
+            bv = obj.get("best_thumb_idx")
+            if not isinstance(bt, int) or not (0 <= bt < n_t):
+                return False, f"invalid best_title_idx {bt}"
+            if not isinstance(bv, int) or not (0 <= bv < n_v):
+                return False, f"invalid best_thumb_idx {bv}"
+            return True, "ok"
+
+        picked = call_groq_complete_json(
+            sys_p,
+            json.dumps(candidates_summary, ensure_ascii=False),
+            _val,
+            max_attempts=3,
+            base_wait_s=4.0,
+            max_wait_s=12.0,
+            temperature=0.2,
+            max_tokens=2048,
+        )
+        bt_idx = int(picked["best_title_idx"])
+        bv_idx = int(picked["best_thumb_idx"])
+        # Guard: never allow Groq to pick a severely degraded thumbnail if a much sharper one exists
+        if visual_metrics[best_vis_idx]["visual_score"] - visual_metrics[bv_idx]["visual_score"] > 18.0:
+            bv_idx = best_vis_idx
+        reason = str(picked.get("reason") or "Groq CTR + visual sharpness winner")[:160]
+        return bt_idx, bv_idx, reason
+    except Exception as exc:
+        return fallback_t_idx, best_vis_idx, f"Visual+CTR heuristic winner (score={visual_metrics[best_vis_idx]['visual_score']}, fallback={type(exc).__name__})"
+
+
 def build_ab_package(
     out_dir: Path,
     scene_items: list[dict],
@@ -259,14 +375,16 @@ def build_ab_package(
     *,
     is_8h: bool = False,
 ) -> dict:
-    """Create 3 viral clickable thumbnails (`thumbnail[_8h]_v1..3.jpg`) & save A/B metadata JSON."""
+    """Create 3 viral clickable thumbnails (`thumbnail[_8h]_v1..3.jpg`), analyze & rank best 1 of 3, and save A/B metadata JSON."""
     if not scene_items:
         raise FileNotFoundError("No clean scene items available for thumbnail A/B generation.")
 
     jobs: list[dict] = []
     out_thumbs: list[str] = []
+    eff_items: list[dict] = []
     for idx in range(3):
         item = scene_items[min(idx, len(scene_items) - 1)]
+        eff_items.append(item)
         spec = thumbnail_variants[idx] if idx < len(thumbnail_variants) else {
             "headline": "SHAKTI",
             "subhead": title_variants[min(idx, len(title_variants) - 1)][:42],
@@ -292,11 +410,34 @@ def build_ab_package(
 
     render_viral_thumbnails(jobs, logo_path=logo_path)
 
+    vis_metrics = [_score_thumbnail_visual(Path(p), eff_items[i]) for i, p in enumerate(out_thumbs)]
+    best_t_idx, best_th_idx, pick_reason = _pick_best_ab_indices(
+        title_variants[:3],
+        thumbnail_variants[:3],
+        vis_metrics,
+        is_8h=is_8h,
+    )
+    ordered_thumbs = [out_thumbs[best_th_idx]] + [p for i, p in enumerate(out_thumbs) if i != best_th_idx]
+    primary_title = title_variants[best_t_idx] if title_variants else ""
+    mode_lbl = "8h_stream" if is_8h else "single_track"
+    print(
+        f"[ab-select] ({mode_lbl}) Winner Title #{best_t_idx + 1}: '{primary_title[:65]}' | "
+        f"Winner Thumb #{best_th_idx + 1}: {Path(ordered_thumbs[0]).name} "
+        f"(visual={vis_metrics[best_th_idx]['visual_score']}, sharp={vis_metrics[best_th_idx]['sharpness']}) | {pick_reason}",
+        flush=True,
+    )
+
     ab_data = {
-        "mode": "8h_stream" if is_8h else "single_track",
-        "primary_title": title_variants[0] if title_variants else "",
+        "mode": mode_lbl,
+        "primary_title": primary_title,
+        "best_thumbnail": ordered_thumbs[0],
+        "selected_title_idx": best_t_idx,
+        "selected_thumb_idx": best_th_idx,
+        "selection_reason": pick_reason,
         "title_variants": title_variants[:3],
-        "thumbnails": out_thumbs,
+        "thumbnails": ordered_thumbs,
+        "all_thumbnails": out_thumbs,
+        "visual_metrics": vis_metrics,
         "thumbnail_specs": thumbnail_variants[:3],
     }
     json_name = "ab_variants_8h.json" if is_8h else "ab_variants.json"
