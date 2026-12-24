@@ -2,7 +2,7 @@ name: Stories of God Autopilot
 
 on:
   schedule:
-    - cron: '30 7 * * *' # 1:00 PM IST daily (staggered 2.5h after filmstock & 4h before systemupdate-bot)
+    - cron: '0 8 * * *' # 1:30 PM IST daily (3h after Film Stock 10:30 AM & 3.5h before System Update 5:01 PM IST)
   workflow_dispatch:
     inputs:
       mode:
@@ -79,6 +79,8 @@ jobs:
             mkdir -p "$HOME/.local/share/gflow-cli"
             openssl enc -aes-256-cbc -d -pbkdf2 -in /tmp/gflow_linux.tgz.enc -out /tmp/gflow_linux.tgz -pass env:GFLOW_ENC_KEY
             tar -xzf /tmp/gflow_linux.tgz -C "$HOME/.local/share/gflow-cli"
+            python automation/scripts/sync_gflow_hub.py --hydrate-linux
+            gflow auth status || true
           fi
 
       - name: Acquire sequential Google Flow lock (if hub configured)
