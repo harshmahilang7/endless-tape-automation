@@ -447,6 +447,39 @@ def find_gflow_bin() -> str:
     return "gflow"
 
 
+def _summarize_cli_error(stdout: str, stderr: str) -> str:
+    """Extract clean readable ProblemDetails (`title`, `detail`, `remediation_hint`) from gflow JSON/stderr."""
+    raw = ((stdout or "") + "\n" + (stderr or "")).strip()
+    if not raw:
+        return "unknown CLI error"
+    parts: list[str] = []
+    for line in raw.splitlines():
+        s = line.strip()
+        if not s.startswith("{"):
+            continue
+        try:
+            obj = json.loads(s)
+        except Exception:
+            continue
+        err = obj.get("error") if isinstance(obj.get("error"), dict) else obj
+        if isinstance(err, dict):
+            title = str(err.get("title") or obj.get("event") or "").strip()
+            detail = str(err.get("detail") or err.get("message") or "").strip()
+            hint = str(err.get("remediation_hint") or "").strip()
+            na = str(err.get("next_action") or "").strip()
+            if detail or title:
+                seg = f"{title}: {detail}" if title and detail else (detail or title)
+                if na:
+                    seg += f" [next_action={na}]"
+                if hint:
+                    seg += f" | hint={hint[:180]}"
+                if seg not in parts:
+                    parts.append(seg)
+    if parts:
+        return " || ".join(parts)[-600:]
+    return raw[-420:]
+
+
 def _run_with_backoff(
     cmd: list[str],
     *,
@@ -468,7 +501,7 @@ def _run_with_backoff(
             combined = (res.stdout or "") + "\n" + (res.stderr or "")
             if abort_on_substrings and any(tok in combined for tok in abort_on_substrings):
                 return res
-            err_tail = combined.strip()[-220:]
+            err_tail = _summarize_cli_error(res.stdout or "", res.stderr or "")
         except Exception as exc:
             err_tail = str(exc)
             last_res = subprocess.CompletedProcess(cmd, 1, "", err_tail)
@@ -520,7 +553,7 @@ def resolve_flow_profile_and_credits(gflow_bin: str, profile: str) -> tuple[str,
 
 
 def _ensure_shared_flow_project(gflow_bin: str, profile: str, project_title: str) -> str:
-    """Reuse an existing Flow project (zero network call) or create ONE shared project once."""
+    """Reuse an existing Flow project (zero network call); skip brittle project create calls."""
     try:
         lst = subprocess.run(
             [gflow_bin, "project", "list", "--profile", profile, "--limit", "5", "--json"],
@@ -538,24 +571,6 @@ def _ensure_shared_flow_project(gflow_bin: str, profile: str, project_title: str
                     return pid
     except Exception:
         pass
-    try:
-        res = subprocess.run(
-            [gflow_bin, "project", "create", "--name", project_title[:60], "--profile", profile, "--json"],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        if res.returncode == 0 and res.stdout:
-            data = json.loads(res.stdout)
-            pid = str(data.get("id") or data.get("project_id") or data.get("projectId") or "").strip()
-            if pid:
-                print(f"[flow] Shared Flow project created ({pid}) for '{profile}'", flush=True)
-                return pid
-        err_snip = ((res.stdout or "") + " " + (res.stderr or "")).strip()[-220:]
-        if err_snip:
-            print(f"[flow] Shared project create skipped ({err_snip})", flush=True)
-    except Exception as exc:
-        print(f"[flow] Shared project setup optional warning ({exc})", flush=True)
     return ""
 
 
@@ -977,6 +992,8 @@ def generate_visual_pack(
     all_profiles = [str(p.get("profile")) for p in _list_flow_profiles(gflow_bin) if p.get("profile")]
     shared_pid = _ensure_shared_flow_project(gflow_bin, active_profile, f"EndlessTape-{work_dir.name}")
     waf_tokens = ("account-safety", "WafRejectionError", "PUBLIC_ERROR_UNUSUAL_ACTIVITY")
+    reauth_tokens = ('"next_action": "reauth"', '"next_action":"reauth"', "auth-expired", "auth-missing", "flow-account-chooser", "Confirm it's you")
+    abort_tokens = waf_tokens + reauth_tokens
 
     for idx_sc, sc in enumerate(scenes_spec):
         sid = sc["id"]
@@ -1006,10 +1023,12 @@ def generate_visual_pack(
                     label=f"nano2 {sid}",
                     max_attempts=3,
                     base_wait_s=25.0,
-                    abort_on_substrings=waf_tokens,
+                    abort_on_substrings=abort_tokens,
                 )
                 combined_err = (res.stdout or "") + "\n" + (res.stderr or "")
                 hit_waf = any(tok in combined_err for tok in waf_tokens)
+                hit_reauth = any(tok in combined_err for tok in reauth_tokens)
+                err_summary = _summarize_cli_error(res.stdout or "", res.stderr or "")
                 if res.returncode == 0 and raw_png.exists() and raw_png.stat().st_size >= 50_000:
                     if idx_sc in (0, 2, 5) and res.stdout:
                         # Upscale top 3 hero/thumbnail scenes natively to Flow 2K (~2752x1536, 0 credits) while keeping total requests <= 11
@@ -1020,21 +1039,26 @@ def generate_visual_pack(
                     if im_chk is not None:
                         print(f"[nano2] {sid} downloaded -> {im_chk.shape[1]}x{im_chk.shape[0]}px ({raw_png.stat().st_size // 1024} KB)", flush=True)
                     break
-                if hit_waf:
-                    print(f"[flow] Exact WAF detail on {sid}: {combined_err.strip()[-420:]}", flush=True)
+                if hit_waf or hit_reauth:
+                    print(f"[flow] Non-retryable Flow stop on {sid}: {err_summary}", flush=True)
                     alt = next((pr for pr in all_profiles if pr not in tried_profiles), None)
                     if alt:
-                        print(f"[flow] WAF on '{active_profile}'; rotating cleanly to alternate profile '{alt}'...", flush=True)
+                        print(f"[flow] Rotating cleanly to alternate profile '{alt}'...", flush=True)
                         tried_profiles.add(alt)
                         active_profile = alt
                         shared_pid = _ensure_shared_flow_project(gflow_bin, active_profile, f"EndlessTape-{work_dir.name}")
                         time.sleep(5.0)
                         continue
+                    if hit_reauth:
+                        raise RuntimeError(
+                            f"Google Flow requires interactive re-auth / 'Confirm it's you' on profile '{active_profile}' "
+                            f"({err_summary}). Refresh session (`gflow auth login`) and re-upload gflow-session to gflow-hub."
+                        )
                     raise RuntimeError(
                         f"Google Flow WAF / account-safety active on profile '{active_profile}' during {sid} "
-                        "(aborted immediately without hammering; cool down 30-60 min or rotate profile)."
+                        f"({err_summary}; aborted immediately without hammering; cool down 30-60 min or rotate profile)."
                     )
-                raise RuntimeError(f"nano2 failed on {sid} after retries: {(res.stderr or '')[-240:]}")
+                raise RuntimeError(f"nano2 failed on {sid} after retries: {err_summary}")
 
         if not clean_png.exists() or clean_png.stat().st_size < 50_000:
             print(f"[watermark] Stripping Gemini watermark -> {clean_png.name}")
@@ -1678,7 +1702,11 @@ def main() -> None:
         if res_st.returncode != 0:
             print(f"[studio] WARNING: Studio A/B / Community step exited {res_st.returncode} (API uploads preserved).", flush=True)
     elif args.upload:
-        print(f"[studio] Skipping browser A/B Test & Compare & Community Post (missing {studio_state}; run sync_yt_studio_hub.py --login once).", flush=True)
+        print(
+            "[upload] API-only mode active: Single (public), 8H (+96h), Short (+50h), AI flag & 1x thumbnail sent via YouTube Data API v3. "
+            "All 3 A/B thumbnails/titles & community_post.txt saved in artifact (YouTube Data API v3 has no REST endpoint for 3x A/B experiments, Shorts Related Video picker, or Community Posts).",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":

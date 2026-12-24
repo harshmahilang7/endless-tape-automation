@@ -69,23 +69,47 @@ def _get_youtube_creds() -> Credentials | None:
     return None
 
 
-def fetch_recent_titles(creds: Credentials | None, limit: int = 50) -> list[str]:
-    if not creds:
+DEFAULT_CHANNEL_ID = os.getenv("YT_CHANNEL_ID", "UCZKc7irf9vOKxX6DWlfwvhg")
+
+
+def _fetch_rss_recent_titles(channel_id: str = DEFAULT_CHANNEL_ID, limit: int = 15) -> list[str]:
+    """Fetch recent public upload titles via YouTube RSS without requiring OAuth read scope."""
+    cid = (channel_id or "").strip()
+    if not cid:
         return []
     try:
-        yt = build("youtube", "v3", credentials=creds)
-        ch = yt.channels().list(part="contentDetails", mine=True).execute()
-        items = ch.get("items", [])
-        if not items:
-            return []
-        uploads_id = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
-        pl = yt.playlistItems().list(
-            part="snippet", playlistId=uploads_id, maxResults=min(limit, 50)
-        ).execute()
-        return [it["snippet"]["title"] for it in pl.get("items", [])]
+        import xml.etree.ElementTree as ET
+
+        url = f"https://www.youtube.com/feeds/videos.xml?channel_id={cid}"
+        resp = requests.get(url, timeout=15)
+        resp.raise_for_status()
+        root = ET.fromstring(resp.content)
+        ns = {"a": "http://www.w3.org/2005/Atom"}
+        titles = [el.text.strip() for el in root.findall(".//a:entry/a:title", ns) if el.text and el.text.strip()]
+        return titles[:limit]
     except Exception as exc:
-        print(f"[brain] Warning: could not fetch recent titles: {exc}")
+        print(f"[brain] Warning: RSS recent titles fallback failed: {exc}")
         return []
+
+
+def fetch_recent_titles(creds: Credentials | None, limit: int = 50) -> list[str]:
+    if creds:
+        try:
+            yt = build("youtube", "v3", credentials=creds)
+            ch = yt.channels().list(part="contentDetails", mine=True).execute()
+            items = ch.get("items", [])
+            if items:
+                uploads_id = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+                pl = yt.playlistItems().list(
+                    part="snippet", playlistId=uploads_id, maxResults=min(limit, 50)
+                ).execute()
+                return [it["snippet"]["title"] for it in pl.get("items", [])]
+        except Exception as exc:
+            print(f"[brain] Warning: OAuth recent titles unavailable ({exc}); using public channel RSS fallback.")
+    rss_titles = _fetch_rss_recent_titles(limit=min(limit, 15))
+    if rss_titles:
+        print(f"[brain] Loaded {len(rss_titles)} recent YouTube titles via public RSS feed.", flush=True)
+    return rss_titles
 
 
 def _fetch_v3_channel_top_videos(creds: Credentials, limit: int = 8) -> list[dict[str, Any]]:
