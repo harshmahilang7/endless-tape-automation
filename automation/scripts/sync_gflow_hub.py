@@ -260,6 +260,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Refresh Google Flow auth & sync encrypted gflow_linux.tgz.enc to gflow-hub.")
     parser.add_argument("--profile", default="mahilangharsh4", help="gflow profile name to login/package")
     parser.add_argument("--login", action="store_true", help="Open Chrome via `gflow auth login --browser chrome` first")
+    parser.add_argument("--account", default="", help="Optional Google account email assertion for gflow auth login")
     parser.add_argument("--open", dest="open_browser", action="store_true", help="Open existing profile browser to pass 'Confirm it is you'")
     parser.add_argument("--hydrate-linux", action="store_true", help="On Linux CI, hydrate portable_state.json into native Chromium cookie jar")
     parser.add_argument("--hub-repo", default=HUB_REPO_DEFAULT)
@@ -273,10 +274,13 @@ def main() -> None:
         return
 
     gflow_bin = _find_gflow()
+    login_cmd = [gflow_bin, "auth", "login", "--profile", args.profile, "--browser", "chrome"]
+    if args.account.strip():
+        login_cmd.extend(["--account", args.account.strip()])
     if args.open_browser:
         subprocess.run([gflow_bin, "auth", "open", "--profile", args.profile], check=True)
     elif args.login:
-        subprocess.run([gflow_bin, "auth", "login", "--profile", args.profile, "--browser", "chrome"], check=True)
+        subprocess.run(login_cmd, check=True)
 
     openssl_bin = _find_openssl()
     enc_key = (args.key or os.environ.get("GFLOW_ENC_KEY", "")).strip()
@@ -292,7 +296,7 @@ def main() -> None:
         _, gf_count = _export_portable_state(prof_dir, portable_state)
         if gf_count == 0 and not (args.login or args.open_browser):
             print("[gflow-hub] No decryptable Google/Flow cookies found yet; launching Chrome login automatically...", flush=True)
-            subprocess.run([gflow_bin, "auth", "login", "--profile", args.profile, "--browser", "chrome"], check=True)
+            subprocess.run(login_cmd, check=True)
             _, gf_count = _export_portable_state(prof_dir, portable_state)
         if gf_count == 0:
             raise RuntimeError(
