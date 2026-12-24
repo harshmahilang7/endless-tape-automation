@@ -103,10 +103,10 @@ jobs:
           PY
 
           if [ "$TEST_MODE" = "full_flow" ]; then
-            INFO_JSON=$(curl -sS https://ipinfo.io/json)
-            COUNTRY=$(python -c "import json,sys; print(json.loads(sys.argv[1]).get('country',''))" "$INFO_JSON")
-            echo "VPN_COUNTRY=$COUNTRY"
-            if [ "$COUNTRY" != "IN" ]; then echo "::error::Refusing full_flow because country='$COUNTRY' != 'IN'"; exit 1; fi
+            IP_API_JSON=$(curl -sS "http://ip-api.com/json/?fields=status,countryCode")
+            COUNTRY=$(python -c "import json,sys; print(json.loads(sys.argv[1]).get('countryCode',''))" "$IP_API_JSON")
+            echo "IP_API_COUNTRY=$COUNTRY"
+            if [ "$COUNTRY" != "IN" ]; then echo "::error::Refusing full_flow because ip-api countryCode='$COUNTRY' != 'IN'"; exit 1; fi
           fi
 
       - name: Restore & hydrate gflow-session (full_flow only)
