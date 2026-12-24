@@ -186,8 +186,10 @@ def _jaccard_overlap(a: str, b: str) -> float:
 def _collect_local_title_history(exclude_dir: Path) -> list[str]:
     titles: list[str] = []
     search_root = REPO_ROOT / "automation"
+    ex_resolved = exclude_dir.resolve()
     for p in list(search_root.glob("**/song.json")) + list(search_root.glob("**/ab_variants*.json")):
-        if exclude_dir in p.parents:
+        p_res = p.resolve()
+        if p_res.is_relative_to(ex_resolved):
             continue
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
@@ -353,6 +355,19 @@ def generate_groq_modern_song_pack(work_dir: Path, force_deity: str = "") -> dic
         pass
 
     # Avoid repeating the exact same deity back-to-back across recent channel uploads when not explicitly forced
+    if recent_titles:
+        print(f"[groq] Deduplicating against {len(recent_titles)} recent YouTube/local titles (latest: {recent_titles[0][:55]})", flush=True)
+    if (work_dir / ".colab_synced").exists() and (work_dir / "song.json").exists() and (work_dir / "song.wav").exists():
+        try:
+            synced = json.loads((work_dir / "song.json").read_text(encoding="utf-8"))
+            from groq_resilient import validate_hinglish_song_pack
+            ok_sync, _ = validate_hinglish_song_pack(synced, min_scenes=8)
+            if ok_sync:
+                print(f"[groq] Keeping Colab audio-matched song.json -> {synced.get('deity', '?')} | {synced.get('title', '')[:60]}", flush=True)
+                return synced
+        except Exception:
+            pass
+
     recent_deity_hits: list[str] = []
     if not force_deity.strip() and recent_titles:
         from hindu_calendar import ALL_HINDU_DEITIES
@@ -505,7 +520,24 @@ def resolve_flow_profile_and_credits(gflow_bin: str, profile: str) -> tuple[str,
 
 
 def _ensure_shared_flow_project(gflow_bin: str, profile: str, project_title: str) -> str:
-    """Create ONE shared Flow project per run so scene generations never trigger createProject WAF churn."""
+    """Reuse an existing Flow project (zero network call) or create ONE shared project once."""
+    try:
+        lst = subprocess.run(
+            [gflow_bin, "project", "list", "--profile", profile, "--limit", "5", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        if lst.returncode == 0 and lst.stdout:
+            ldata = json.loads(lst.stdout)
+            projs = ldata.get("projects") or []
+            for pr in projs:
+                pid = str(pr.get("project_id") or "").strip()
+                if pid:
+                    print(f"[flow] Reusing existing Flow project ({pid}) for '{profile}'", flush=True)
+                    return pid
+    except Exception:
+        pass
     try:
         res = subprocess.run(
             [gflow_bin, "project", "create", "--name", project_title[:60], "--profile", profile, "--json"],
@@ -519,6 +551,9 @@ def _ensure_shared_flow_project(gflow_bin: str, profile: str, project_title: str
             if pid:
                 print(f"[flow] Shared Flow project created ({pid}) for '{profile}'", flush=True)
                 return pid
+        err_snip = ((res.stdout or "") + " " + (res.stderr or "")).strip()[-220:]
+        if err_snip:
+            print(f"[flow] Shared project create skipped ({err_snip})", flush=True)
     except Exception as exc:
         print(f"[flow] Shared project setup optional warning ({exc})", flush=True)
     return ""
@@ -950,7 +985,7 @@ def generate_visual_pack(
 
         if not raw_png.exists() or raw_png.stat().st_size < 50_000:
             if idx_sc > 0:
-                pause_s = random.uniform(14.0, 22.0)
+                pause_s = random.uniform(18.0, 26.0)
                 print(f"[nano2] Anti-WAF pacing sleep {pause_s:.1f}s before {sid}...", flush=True)
                 time.sleep(pause_s)
             print(f"[nano2] Generating {sid} (0 credits, profile={active_profile})...", flush=True)
@@ -976,8 +1011,8 @@ def generate_visual_pack(
                 combined_err = (res.stdout or "") + "\n" + (res.stderr or "")
                 hit_waf = any(tok in combined_err for tok in waf_tokens)
                 if res.returncode == 0 and raw_png.exists() and raw_png.stat().st_size >= 50_000:
-                    if idx_sc in (0, 2, 5, 6) and res.stdout:
-                        # Upscale hero thumbnail + chorus scenes natively to Flow 2K (~2752x1536, 0 credits) while keeping total requests <= 12
+                    if idx_sc in (0, 2, 5) and res.stdout:
+                        # Upscale top 3 hero/thumbnail scenes natively to Flow 2K (~2752x1536, 0 credits) while keeping total requests <= 11
                         _try_upscale_image_2k(gflow_bin, res.stdout, active_profile, shared_pid, raw_png)
                     if not raw_png.exists():
                         continue
@@ -986,6 +1021,7 @@ def generate_visual_pack(
                         print(f"[nano2] {sid} downloaded -> {im_chk.shape[1]}x{im_chk.shape[0]}px ({raw_png.stat().st_size // 1024} KB)", flush=True)
                     break
                 if hit_waf:
+                    print(f"[flow] Exact WAF detail on {sid}: {combined_err.strip()[-420:]}", flush=True)
                     alt = next((pr for pr in all_profiles if pr not in tried_profiles), None)
                     if alt:
                         print(f"[flow] WAF on '{active_profile}'; rotating cleanly to alternate profile '{alt}'...", flush=True)

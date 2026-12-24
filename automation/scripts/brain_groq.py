@@ -43,16 +43,30 @@ def _get_youtube_creds() -> Credentials | None:
     rtok = os.getenv("YT_REFRESH_TOKEN")
     if not (cid and csec and rtok):
         return None
-    creds = Credentials(
-        token=None,
-        refresh_token=rtok,
-        token_uri="https://oauth2.googleapis.com/token",
-        client_id=cid,
-        client_secret=csec,
-        scopes=SCOPES,
-    )
-    creds.refresh(Request())
-    return creds
+    last_exc: Exception | None = None
+    for scopes in (
+        SCOPES,
+        ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube"],
+        None,
+    ):
+        try:
+            kwargs: dict[str, Any] = {
+                "token": None,
+                "refresh_token": rtok,
+                "token_uri": "https://oauth2.googleapis.com/token",
+                "client_id": cid,
+                "client_secret": csec,
+            }
+            if scopes is not None:
+                kwargs["scopes"] = scopes
+            creds = Credentials(**kwargs)
+            creds.refresh(Request())
+            return creds
+        except Exception as exc:
+            last_exc = exc
+    if last_exc:
+        print(f"[brain] Warning: YouTube OAuth refresh failed ({last_exc})", flush=True)
+    return None
 
 
 def fetch_recent_titles(creds: Credentials | None, limit: int = 50) -> list[str]:

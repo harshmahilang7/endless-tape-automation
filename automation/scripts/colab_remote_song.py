@@ -769,6 +769,7 @@ def generate_audio_via_colab(
                     raise RuntimeError("Failed to download whisper_raw.json from Colab")
 
             if wav_path.exists() and wav_path.stat().st_size >= 200_000 and whisper_path.exists():
+                (work_dir / ".colab_synced").write_text(song_json.name, encoding="utf-8")
                 print(f"[colab-remote] Audio + Whisper generated cleanly -> {wav_path.name} ({wav_path.stat().st_size // 1024} KB)", flush=True)
                 return wav_path, whisper_path
             raise RuntimeError("Colab download missing valid song.wav / whisper_raw.json")
