@@ -110,6 +110,24 @@ def _attach_playlists(yt, video_id: str, playlist_names: list[str]) -> list[str]
     return attached
 
 
+def _trim_tags(raw_tags: list[str], max_chars: int = 450, max_count: int = 28) -> list[str]:
+    """Keep unique SEO tags within YouTube's strict total-character budget."""
+    clean: list[str] = []
+    seen: set[str] = set()
+    used = 0
+    for tag in raw_tags:
+        t = str(tag or "").strip().strip(",")
+        if not t or t.lower() in seen:
+            continue
+        extra = len(t) + (2 if clean else 0) + (2 if " " in t else 0)
+        if used + extra > max_chars or len(clean) >= max_count:
+            break
+        seen.add(t.lower())
+        clean.append(t)
+        used += extra
+    return clean
+
+
 def _resumable_upload(yt, video_path: Path, body: dict) -> str:
     media = MediaFileUpload(str(video_path), chunksize=10 * 1024 * 1024, resumable=True)
     req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
@@ -122,6 +140,14 @@ def _resumable_upload(yt, video_path: Path, body: dict) -> str:
             if status:
                 print(f"[upload] {video_path.name}: {int(status.progress() * 100)}%")
         except Exception as exc:
+            msg = str(exc)
+            if "containsSyntheticMedia" in msg and (body.get("status") or {}).get("containsSyntheticMedia") is not None:
+                print("[upload] Note: API rejected containsSyntheticMedia field; retrying upload without field (Studio pass handles it).")
+                body = {**body, "status": {k: v for k, v in (body.get("status") or {}).items() if k != "containsSyntheticMedia"}}
+                media = MediaFileUpload(str(video_path), chunksize=10 * 1024 * 1024, resumable=True)
+                req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
+                chunk_retries = 0
+                continue
             chunk_retries += 1
             if chunk_retries > 6:
                 raise
@@ -149,13 +175,14 @@ def upload_package(work: Path, plan: dict, mode: str = "both", hours_ahead: int 
             "snippet": {
                 "title": plan["title"][:100],
                 "description": desc[:5000],
-                "tags": plan.get("tags", [])[:25],
+                "tags": _trim_tags(plan.get("tags", [])),
                 "categoryId": "24",
             },
             "status": {
                 "privacyStatus": "private",
                 "publishAt": publish_at,
                 "selfDeclaredMadeForKids": False,
+                "containsSyntheticMedia": True,
             },
         }
         vid = _resumable_upload(yt, work / "final_long.mp4", body)
@@ -182,13 +209,14 @@ def upload_package(work: Path, plan: dict, mode: str = "both", hours_ahead: int 
             "snippet": {
                 "title": short["title"][:100],
                 "description": short.get("description", "")[:5000],
-                "tags": short.get("tags", [])[:15],
+                "tags": _trim_tags(short.get("tags", []), max_count=18),
                 "categoryId": "24",
             },
             "status": {
                 "privacyStatus": "private",
                 "publishAt": publish_at,
                 "selfDeclaredMadeForKids": False,
+                "containsSyntheticMedia": True,
             },
         }
         sid = _resumable_upload(yt, work / "final_short.mp4", body)
@@ -223,14 +251,18 @@ def main() -> None:
 
     if args.video:
         yt = _get_youtube_client()
-        status: dict = {"privacyStatus": args.privacy, "selfDeclaredMadeForKids": False}
+        status: dict = {
+            "privacyStatus": args.privacy,
+            "selfDeclaredMadeForKids": False,
+            "containsSyntheticMedia": True,
+        }
         if args.privacy == "private":
             status["publishAt"] = _publish_at_iso(args.delay_hours)
         body = {
             "snippet": {
                 "title": (args.title or Path(args.video).stem)[:100],
                 "description": args.description[:5000],
-                "tags": [t.strip() for t in args.tags.split(",") if t.strip()][:25],
+                "tags": _trim_tags([t.strip() for t in args.tags.split(",") if t.strip()]),
                 "categoryId": "10",
             },
             "status": status,

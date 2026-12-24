@@ -103,16 +103,16 @@ def _render_hinglish_cards(
                 else:
                     # Adaptive ink with strict single-line nowrap guarantee (no multi-line spillover!)
                     if is_bright_bg:
-                        sub_col = "#1D130E"
-                        sub_shd = "none"
+                        sub_col = "#1A110B"
+                        sub_shd = "0 1px 10px rgba(255,252,245,0.85)"
                     else:
                         sub_col = "#FFFDF7"
-                        sub_shd = "0 2px 5px rgba(0,0,0,0.88), 0 0 2px rgba(0,0,0,0.68)"
+                        sub_shd = "0 2px 10px rgba(0,0,0,0.92), 0 0 18px rgba(0,0,0,0.58)"
                     css = f"""
                       display:inline-block; white-space:nowrap; padding:12px 20px;
-                      font-family: 'Georgia', 'Liberation Serif', 'Times New Roman', 'DejaVu Serif', serif;
-                      font-weight: 700; font-size: {cur_px}px; line-height: 1.24;
-                      letter-spacing: 1.1px; text-align: {align};
+                      font-family: 'ETBold', 'Montserrat', 'Lato', 'Segoe UI', sans-serif;
+                      font-weight: 700; font-size: {cur_px}px; line-height: 1.20;
+                      letter-spacing: 0.9px; text-align: {align};
                       color: {sub_col};
                       text-shadow: {sub_shd};
                     """

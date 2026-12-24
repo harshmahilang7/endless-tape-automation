@@ -80,16 +80,21 @@ def apply_test_and_compare(
     page.wait_for_timeout(2000)
 
     # Switch experiment type to 'Titles & thumbnails' / 'Title and thumbnail' when Studio offers the option
-    for mode_txt in ("Titles and thumbnails", "Title & thumbnail", "Title and thumbnails"):
-        try:
-            rb = page.locator(f"tp-yt-paper-radio-button:has-text('{mode_txt}'), [role='radio']:has-text('{mode_txt}')").first
-            if rb.is_visible(timeout=1500):
-                rb.click()
-                page.wait_for_timeout(800)
-                print(f"[studio] Selected experiment mode: {mode_txt}", flush=True)
-                break
-        except Exception:
-            continue
+    try:
+        radios = page.locator("tp-yt-paper-radio-button, [role='radio'], tp-yt-paper-tab, [role='tab'], button")
+        for idx in range(radios.count()):
+            cand = radios.nth(idx)
+            try:
+                txt = (cand.inner_text(timeout=500) or "").lower()
+                if "title" in txt and ("thumb" in txt or "both" in txt) and cand.is_visible(timeout=500):
+                    cand.click()
+                    page.wait_for_timeout(1000)
+                    print(f"[studio] Selected experiment mode: {txt.strip()!r}", flush=True)
+                    break
+            except Exception:
+                continue
+    except Exception:
+        pass
 
     # Upload up to 3 thumbnail variants into file inputs inside Test & compare dialog
     try:
@@ -120,19 +125,26 @@ def apply_test_and_compare(
     clean_titles = [t.strip()[:100] for t in titles[:3] if t and t.strip()]
     if len(clean_titles) >= 2:
         try:
-            dialog = page.locator("ytcp-dialog, tp-yt-paper-dialog, [role='dialog']").last
-            t_boxes = dialog.locator("div[id='textbox'][contenteditable='true'], textarea[aria-label*='title' i], input[aria-label*='title' i]")
+            dialog = page.locator("ytcp-ab-testing-dialog, ytcp-dialog, tp-yt-paper-dialog, [role='dialog']").last
+            t_boxes = dialog.locator("div[id='textbox'][contenteditable='true'], textarea[aria-label*='title' i], input[aria-label*='title' i], input[type='text']")
             cnt = t_boxes.count()
+            print(f"[studio] Found {cnt} title input boxes in Test & compare dialog ({video_id}).", flush=True)
             for idx in range(min(cnt, len(clean_titles))):
                 box = t_boxes.nth(idx)
                 box.click()
                 page.keyboard.press("Control+A")
-                box.fill(clean_titles[idx]) if box.evaluate("el => el.tagName === 'TEXTAREA' || el.tagName === 'INPUT'") else page.keyboard.type(clean_titles[idx], delay=5)
-                page.wait_for_timeout(300)
+                if box.evaluate("el => el.tagName === 'TEXTAREA' || el.tagName === 'INPUT'"):
+                    box.fill(clean_titles[idx])
+                else:
+                    page.keyboard.type(clean_titles[idx], delay=5)
+                page.wait_for_timeout(350)
             if cnt >= 2:
                 print(f"[studio] Filled {min(cnt, len(clean_titles))} title variants in Test & compare ({video_id}).", flush=True)
+            else:
+                print(f"[studio] Note: channel Studio Test & compare UI exposed <2 title boxes (3x thumbnails active).", flush=True)
         except Exception as exc:
             print(f"[studio] Title variants note ({video_id}): {exc}", flush=True)
+    _save_debug(page, work_dir, f"{tag}_ab_dialog")
 
     # Click Done inside dialog, then Save on video details page
     for btn_txt in ("Done", "Start test"):
@@ -146,6 +158,7 @@ def apply_test_and_compare(
             continue
 
     try:
+        _ensure_altered_content_yes(page)
         save_btn = page.locator("#save, ytcp-button#save button").first
         if save_btn.is_visible(timeout=3000) and save_btn.is_enabled():
             save_btn.click()
@@ -157,6 +170,108 @@ def apply_test_and_compare(
 
     _save_debug(page, work_dir, f"{tag}_after_save")
     return False
+
+
+def _ensure_altered_content_yes(page) -> bool:
+    """Ensure Studio 'Altered content' radio button is set to Yes on video edit page."""
+    try:
+        show_more = page.locator("button:has-text('Show more'), ytcp-button#toggle-button").first
+        if show_more.is_visible(timeout=1500):
+            txt = (show_more.inner_text(timeout=500) or "").lower()
+            if "more" in txt:
+                show_more.scroll_into_view_if_needed()
+                show_more.click()
+                page.wait_for_timeout(800)
+        alt_sec = page.locator("ytcp-video-metadata-editor-altered-content, [id*='altered-content'], div:has-text('Altered content')").first
+        if alt_sec.is_visible(timeout=1500):
+            alt_sec.scroll_into_view_if_needed()
+            yes_rb = alt_sec.locator("tp-yt-paper-radio-button:has-text('Yes'), [role='radio']:has-text('Yes')").first
+            if yes_rb.is_visible(timeout=1200):
+                yes_rb.click()
+                page.wait_for_timeout(500)
+                print("[studio] Confirmed Altered content -> Yes.", flush=True)
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def apply_short_related_video(
+    page,
+    *,
+    short_id: str,
+    target_video_id: str,
+    target_title: str,
+    work_dir: Path,
+) -> bool:
+    """Attach the full 2K Single Video under Shorts 'Related video' in YouTube Studio."""
+    if not short_id or not target_video_id:
+        return False
+    edit_url = f"https://studio.youtube.com/video/{short_id}/edit"
+    print(f"[studio] Linking Short {short_id} -> Related video {target_video_id}...", flush=True)
+    page.goto(edit_url, wait_until="domcontentloaded", timeout=60_000)
+    page.wait_for_timeout(4500)
+    if not _is_logged_in(page):
+        raise RuntimeError(f"YouTube Studio session expired/signed out on {page.url}")
+
+    _ensure_altered_content_yes(page)
+
+    opened = False
+    for loc_fn in (
+        lambda: page.locator("ytcp-video-related-video, [id*='related-video']").first,
+        lambda: page.locator("button:has-text('Related video'), [aria-label*='Related video' i]").first,
+    ):
+        try:
+            el = loc_fn()
+            if el.is_visible(timeout=2000):
+                el.scroll_into_view_if_needed()
+                edit_trigger = el.locator("button, #edit-button, tp-yt-paper-icon-button, ytcp-icon-button").first
+                if edit_trigger.is_visible(timeout=1000):
+                    edit_trigger.click()
+                else:
+                    el.click()
+                opened = True
+                break
+        except Exception:
+            continue
+
+    if not opened:
+        _save_debug(page, work_dir, "short_no_related_btn")
+        print(f"[studio] Warning: 'Related video' control not found on Short {short_id}.", flush=True)
+        return False
+
+    page.wait_for_timeout(2000)
+    picked = False
+    try:
+        dialog = page.locator("ytcp-video-picker-dialog, ytcp-dialog, tp-yt-paper-dialog, [role='dialog']").last
+        s_inp = dialog.locator("input[type='search'], input[placeholder*='Search' i], input[aria-label*='Search' i], input").first
+        if s_inp.is_visible(timeout=2500):
+            s_inp.click()
+            query = (target_title.split("|")[0].strip()[:40] or target_video_id)
+            s_inp.fill(query)
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(2200)
+        row = dialog.locator("ytcp-entity-card, ytcp-video-row, tp-yt-paper-item, [role='row'], [role='option']").first
+        if row.is_visible(timeout=2500):
+            row.click()
+            page.wait_for_timeout(1000)
+            picked = True
+        else:
+            _save_debug(page, work_dir, "short_related_no_match")
+    except Exception as exc:
+        _save_debug(page, work_dir, "short_related_err")
+        print(f"[studio] Warning picking Related video: {exc}", flush=True)
+
+    try:
+        save_btn = page.locator("#save, ytcp-button#save button").first
+        if save_btn.is_visible(timeout=3000) and save_btn.is_enabled():
+            save_btn.click()
+            page.wait_for_timeout(3500)
+            print(f"[studio] Saved Short Related video link ({short_id} -> {target_video_id}, picked={picked})!", flush=True)
+            return picked
+    except Exception as exc:
+        print(f"[studio] Save warning on Short {short_id}: {exc}", flush=True)
+    return picked
 
 
 def publish_community_post(
@@ -222,12 +337,13 @@ def publish_community_post(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Apply YouTube Studio 3x A/B Test & Compare and Community Posts.")
-    parser.add_argument("action", nargs="?", default="run-all", choices=["run-all", "apply-ab", "publish-post"])
+    parser = argparse.ArgumentParser(description="Apply YouTube Studio 3x A/B Test & Compare, Short Related Video, AI Disclosure & Community Posts.")
+    parser.add_argument("action", nargs="?", default="run-all", choices=["run-all", "apply-ab", "related-video", "publish-post"])
     parser.add_argument("--work-dir", default="automation/assets/modern_bhajan")
     parser.add_argument("--storage-state", default="/tmp/yt_studio_state.json")
     parser.add_argument("--single-id", default="", help="Optional override video ID for Single 2K")
     parser.add_argument("--stream-id", default="", help="Optional override video ID for 8H Stream")
+    parser.add_argument("--reel-id", default="", help="Optional override video ID for 9:16 Short")
     parser.add_argument("--headed", action="store_true")
     args = parser.parse_args()
 
@@ -253,6 +369,7 @@ def main() -> None:
 
         single_id = args.single_id or (up.get("single") or {}).get("video_id", "")
         stream_id = args.stream_id or (up.get("stream_8h") or {}).get("video_id", "")
+        reel_id = args.reel_id or (up.get("reel") or {}).get("video_id", "")
 
         if args.action in ("run-all", "apply-ab"):
             if single_id and ab1.get("thumbnails"):
@@ -275,6 +392,16 @@ def main() -> None:
                     tag="8h",
                 )
                 up["stream_8h_ab_applied"] = ok8
+
+        if args.action in ("run-all", "related-video") and reel_id and single_id:
+            ok_rel = apply_short_related_video(
+                page,
+                short_id=reel_id,
+                target_video_id=single_id,
+                target_title=str(ab1.get("primary_title") or ""),
+                work_dir=work_dir,
+            )
+            up["short_related_video_applied"] = ok_rel
 
         if args.action in ("run-all", "publish-post") and post_txt.strip() and not up.get("community_post_published"):
             hero_t = Path((ab1.get("thumbnails") or [""])[0]) if ab1.get("thumbnails") else None

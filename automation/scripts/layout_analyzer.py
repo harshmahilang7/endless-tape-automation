@@ -219,7 +219,8 @@ def analyze_video_scene_layout(
                         "fg_occ": st["fg_mean"],
                     }
             else:
-                score = st["busy"] * 2.2 + (1.0 - scale) * 0.8 + (0.15 if y0 > 0.18 else 0.0)
+                # Without cutout layer, strictly penalize subject silhouette & busy details so text never lands on deity/person
+                score = st["fg_mean"] * 4.2 + st["busy"] * 2.2 + (1.0 - scale) * 0.8 + (0.15 if y0 > 0.18 else 0.0)
                 if score < best_hero_score:
                     best_hero_score = score
                     best_hero = {
@@ -247,6 +248,11 @@ def analyze_video_scene_layout(
         ("lower_right", "right", 0.34, 0.69, 0.96, 0.11),
     ]
 
+    fg_sub = fg_occ
+    if has_fg and float(fg_occ[int(0.78 * _AH):, :].mean()) > 0.65:
+        # Cutout includes full-width ground rock/floor; score subtitles against salience so lyrics sit cleanly along the lower margin
+        fg_sub = compute_scene_maps(bg_bgr, None)[0]
+
     best_sub: dict[str, Any] | None = None
     best_sub_score = 1e9
     for name, align, x0, y0, x1, bh in sub_candidates:
@@ -254,11 +260,11 @@ def analyze_video_scene_layout(
         cand_box = (x0, y0, x1, y1)
         if _overlaps(cand_box, hero_box, pad=0.03) or _overlaps(cand_box, logo_box, pad=0.02):
             continue
-        st = _box_stats(fg_occ, busy_map, luma_map, x0, y0, x1, y1)
+        st = _box_stats(fg_sub, busy_map, luma_map, x0, y0, x1, y1)
         # Strong penalty if character foreground occupies >12% of subtitle pocket
         fg_pen = st["fg_mean"] * 4.5 + (1.2 if st["fg_mean"] > 0.16 else 0.0)
         bright_pen = max(0.0, st["luma"] - 0.58) * 1.1  # prefer moody/darker water/mist for crisp white text
-        score = fg_pen + st["busy"] * 1.6 + bright_pen
+        score = fg_pen + st["busy"] * 1.6 + bright_pen + (0.45 if y0 < 0.78 else 0.0)
         if score < best_sub_score:
             best_sub_score = score
             # Adapt font size dynamically for crisp single-line fit

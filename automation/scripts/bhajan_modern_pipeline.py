@@ -153,65 +153,194 @@ HANUMAN_APPROVED_SCENES: list[dict] = [
 ]
 
 
-def _validate_modern_song_pack(pack: dict) -> tuple[bool, str]:
-    """Ensure automated Groq song/storyboard pack has complete lyrics, 8 open-space scenes, and dual 48h/96h A/B packs."""
+_COPYRIGHT_OR_CLICHE_BANS = (
+    "t-series", "saregama", "gulshan kumar", "zee music", "sonotek",
+    "hansraj raghuwanshi", "jubin nautiyal", "arijit singh", "b praak", "kailash kher",
+    "tum prem ho", "o palanhare", "namo namo", "deva shree ganesha", "har har shambhu",
+    "mera aapki kripa se", "achyutam keshavam", "ram siya ram", "bam lahiri",
+    "raghupati raghav raja ram", "hanuman chalisa", "shiv tandav stotram",
+)
+_GENERIC_TITLE_PATTERNS = (
+    "morning bhakti", "official hinglish lyrical 2k video", "devotional anthem",
+    "subah ki divya shanti", "suno dil se", "modern devotional 2k master",
+)
+_TITLE_STOPWORDS = {
+    "the", "a", "an", "in", "of", "to", "for", "with", "and", "or", "on", "ki", "ke",
+    "ka", "se", "me", "mein", "2k", "8", "hour", "hours", "ghante", "non", "stop",
+    "nonstop", "stream", "endless", "tape", "bhajan", "bhakti", "song", "video", "lyrical",
+}
+
+
+def _norm_title_tokens(txt: str) -> list[str]:
+    words = re.findall(r"[a-z0-9]+", (txt or "").lower())
+    return [w for w in words if len(w) > 1 and w not in _TITLE_STOPWORDS]
+
+
+def _jaccard_overlap(a: str, b: str) -> float:
+    sa, sb = set(_norm_title_tokens(a)), set(_norm_title_tokens(b))
+    if not sa or not sb:
+        return 0.0
+    return len(sa & sb) / float(min(len(sa), len(sb)))
+
+
+def _collect_local_title_history(exclude_dir: Path) -> list[str]:
+    titles: list[str] = []
+    search_root = REPO_ROOT / "automation"
+    for p in list(search_root.glob("**/song.json")) + list(search_root.glob("**/ab_variants*.json")):
+        if exclude_dir in p.parents:
+            continue
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            for key in ("title", "primary_title"):
+                val = str(data.get(key, "") or "").strip()
+                if val and val not in titles:
+                    titles.append(val)
+            for key in ("title_variants", "title_variants_8h"):
+                for item in data.get(key) or []:
+                    s = str(item).strip()
+                    if s and s not in titles:
+                        titles.append(s)
+        except Exception:
+            continue
+    return titles[:40]
+
+
+def _validate_modern_song_pack(pack: dict, recent_titles: list[str] | None = None) -> tuple[bool, str]:
+    """Ensure automated Groq pack has complete original Hinglish lyrics, 8 unique scenes, and non-repetitive copyright-safe 3x A/B titles."""
     from groq_resilient import validate_hinglish_song_pack
     ok, msg = validate_hinglish_song_pack(pack, min_scenes=8)
     if not ok:
         return False, msg
-    if len(pack.get("title_variants_8h") or []) < 3 or len(pack.get("thumbnail_variants_8h") or []) < 3:
-        return False, "missing 3x 8-hour title/thumbnail variants"
     if not str(pack.get("audio_caption", "")).strip():
         return False, "missing audio_caption"
+
+    tv1 = [str(x).strip() for x in (pack.get("title_variants") or []) if str(x).strip()]
+    tv8 = [str(x).strip() for x in (pack.get("title_variants_8h") or []) if str(x).strip()]
+    th1 = pack.get("thumbnail_variants") or []
+    th8 = pack.get("thumbnail_variants_8h") or []
+    if len(tv1) < 3 or len(th1) < 3:
+        return False, "missing 3x single title/thumbnail variants"
+    if len(tv8) < 3 or len(th8) < 3:
+        return False, "missing 3x 8-hour title/thumbnail variants"
+
+    all_text_check = " \n ".join([str(pack.get("title", "")), str(pack.get("lyrics", "")), str(pack.get("audio_caption", ""))] + tv1 + tv8).lower()
+    for banned in _COPYRIGHT_OR_CLICHE_BANS:
+        if banned in all_text_check:
+            return False, f"copyright/banned reference '{banned}' detected; regenerate 100% original IP"
+
+    for group_name, grp in (("single", tv1[:3]), ("8h", tv8[:3])):
+        for idx, t in enumerate(grp):
+            if len(t) < 28 or len(t) > 98:
+                return False, f"{group_name} title_variants[{idx}] length {len(t)} outside 28..98 chars"
+            t_low = t.lower()
+            for pat in _GENERIC_TITLE_PATTERNS:
+                if t_low.startswith(pat) or pat in t_low:
+                    return False, f"{group_name} title_variants[{idx}] uses generic cliche '{pat}'"
+        for i in range(3):
+            for j in range(i + 1, 3):
+                if _jaccard_overlap(grp[i], grp[j]) >= 0.58:
+                    return False, f"{group_name} A/B titles {i+1}&{j+1} too similar; need 3 distinct hooks"
+                if grp[i].lower().split()[:3] == grp[j].lower().split()[:3]:
+                    return False, f"{group_name} A/B titles {i+1}&{j+1} start identically; vary openings"
+
+    heads1 = {str((x or {}).get("headline", "")).strip().upper() for x in th1[:3]}
+    subs1 = {str((x or {}).get("subhead", "")).strip().lower() for x in th1[:3]}
+    if len(heads1) < 2 or len(subs1) < 3:
+        return False, "thumbnail_variants must have 3 unique hooks/headlines"
+    for s in subs1:
+        if any(p in s for p in _GENERIC_TITLE_PATTERNS):
+            return False, f"thumbnail subhead uses generic cliche '{s}'"
+
+    tags_list = [str(x).strip() for x in (pack.get("tags") or []) if str(x).strip()]
+    if len(tags_list) < 16:
+        return False, f"tags count {len(tags_list)} < 16 (need 22-26 rich devotional search tags)"
+
+    for prev in recent_titles or []:
+        for cand in [str(pack.get("title", ""))] + tv1[:3]:
+            if _jaccard_overlap(cand, prev) >= 0.62:
+                return False, f"title '{cand[:45]}' too close to recent upload '{prev[:45]}'"
     return True, "ok"
 
 
 def generate_groq_modern_song_pack(work_dir: Path, force_deity: str = "") -> dict:
-    """Autonomous future-proof Groq planner: trends + Hindu calendar + complete Hinglish song + 8 scenes + dual A/B packs."""
+    """Autonomous future-proof Groq planner: channel dedup + trends + Hindu calendar + original 100% copyright-safe Hinglish song + 3x unique A/B."""
     from groq_resilient import call_groq_complete_json
     from hindu_calendar import pick_todays_bhajan_spec
 
-    spec = pick_todays_bhajan_spec()
+    recent_titles: list[str] = _collect_local_title_history(work_dir)
+    trends_note = ""
+    creds = None
+    try:
+        from brain_groq import _get_youtube_creds, fetch_recent_titles, fetch_top_winners, fetch_youtube_suggest
+        creds = _get_youtube_creds()
+        yt_recent = fetch_recent_titles(creds, limit=50) if creds else []
+        for rt in yt_recent:
+            if rt and rt not in recent_titles:
+                recent_titles.append(rt)
+    except Exception:
+        pass
+
+    # Avoid repeating the exact same deity back-to-back across recent channel uploads when not explicitly forced
+    recent_deity_hits: list[str] = []
+    if not force_deity.strip() and recent_titles:
+        from hindu_calendar import ALL_HINDU_DEITIES
+        for rt in recent_titles[:4]:
+            rtl = rt.lower()
+            for d_name in ALL_HINDU_DEITIES:
+                short_tok = d_name.split()[-1].lower()
+                if short_tok in rtl and d_name not in recent_deity_hits:
+                    recent_deity_hits.append(d_name)
+
+    spec = pick_todays_bhajan_spec(avoid_deities=recent_deity_hits, salt=len(recent_titles))
     deity = force_deity.strip() or spec["deity"]
     spec["deity"] = deity
     bpm = max(68, min(78, int(spec.get("bpm", 72))))
     spec["bpm"] = bpm
 
-    trends_note = ""
     try:
-        from brain_groq import _get_youtube_creds, fetch_top_winners, fetch_youtube_suggest
-        creds = _get_youtube_creds()
+        from brain_groq import fetch_top_winners, fetch_youtube_suggest
         winners = fetch_top_winners(creds, limit=5) if creds else []
-        trends = fetch_youtube_suggest([f"{deity} bhajan", f"{deity} lofi peaceful", f"{deity} 8 hour bhakti"])
+        trends = fetch_youtube_suggest([f"{deity} soulful bhajan", f"{deity} original devotional", f"{deity} meditation 8 hour"])
         if winners or trends:
-            trends_note = f"\nCHANNEL WINNERS: {json.dumps(winners[:3], ensure_ascii=False)}\nYOUTUBE SEARCH TRENDS: {json.dumps(trends[:10], ensure_ascii=False)}"
+            trends_note = f"\nCHANNEL WINNERS: {json.dumps(winners[:3], ensure_ascii=False)}\nYOUTUBE SEARCH TRENDS: {json.dumps(trends[:8], ensure_ascii=False)}"
     except Exception:
         pass
 
+    history_note = ""
+    if recent_titles:
+        history_note = f"\nRECENT PUBLISHED TITLES TO STRICTLY AVOID REPEATING OR IMITATING: {json.dumps(recent_titles[:25], ensure_ascii=False)}"
+
     sys_prompt = (
-        "You are an acclaimed Indian devotional music director and YouTube Bhakti strategist. "
-        "Design a complete 100% original Hinglish devotional package as a strict json object with ALL required top-level keys:\n"
-        "0) `title`: main viral YouTube Hinglish bhajan title string (>= 25 chars).\n"
-        "1) `lyrics`: a SINGLE string with 16-18 short melodic Romanized Hinglish lines separated by newline '\\n' characters and section tags [Intro], [Chorus], [Verse 1], [Instrumental], [Verse 2], [Chorus], [Outro] "
-        "(>= 80 words, NEVER a JSON array, NEVER Devanagari script, simple natural singable words with zero awkward vowel fillers).\n"
-        "2) `audio_caption`: rich natural acoustic studio caption specifying live bamboo bansuri, harmonium, acoustic dholak/tabla, manjira, tanpura, NO synthesizer, NO electronic drums, NO noise.\n"
-        "3) `hero_words`: list of 8 short 1-word UPPERCASE punch words (max 10 chars, e.g. 'SHAKTI', 'VEER', 'BHAKTI').\n"
+        "You are an acclaimed Indian devotional music composer and YouTube strategy director for 'Endless Tape'. "
+        "Create a 100% ORIGINAL, COPYRIGHT-SAFE, NON-GENERIC Hinglish devotional release as a strict json object with ALL required keys:\n"
+        "STRICT COPYRIGHT & ORIGINALITY MANDATE:\n"
+        "- Invent a brand-new original coined Hinglish song name (2-4 poetic words, e.g. 'Pranay Naman', 'Vaayu Vega', 'Neelkanth Pukaar', 'Trishul Naad', 'Bansi Ka Jharna').\n"
+        "- NEVER copy, remix, or reference existing copyrighted commercial bhajan titles, film songs, mantras used as song titles (NO 'Tum Prem Ho', 'Har Har Shambhu', 'Namo Namo', 'Hanuman Chalisa', 'Ram Siya Ram', 'O Palanhare', 'Mera Aapki Kripa Se'), OR artist/label names (T-Series, Saregama, Gulshan Kumar, Hansraj, Arijit, Jubin).\n"
+        "- NEVER use dull generic templates ('Morning Bhakti', 'Shri Ram Bhajan | Peaceful', 'Official Hinglish Lyrical 2K Video', 'Subah Ki Divya Shanti', 'Suno Dil Se'). Every title must feel vivid, emotional, unique, and clickable!\n"
+        "REQUIRED JSON KEYS:\n"
+        "0) `title`: your unique poetic original song title + emotional hook (40-85 chars, NEVER matching any recent title).\n"
+        "1) `lyrics`: a SINGLE string with 16-18 brand-new original melodic Romanized Hinglish lines separated by '\\n' and section tags [Intro], [Chorus], [Verse 1], [Instrumental], [Verse 2], [Chorus], [Outro] "
+        "(>= 85 words, 100% newly authored imagery & rhymes, NEVER copied traditional/film lines, NEVER Devanagari script).\n"
+        "2) `audio_caption`: rich natural acoustic studio caption specifying live bamboo bansuri, harmonium, acoustic dholak/tabla, manjira, tanpura, NO synthesizer, NO electronic drums, NO noise, NO artist/song references.\n"
+        "3) `hero_words`: list of 8 distinct 1-word UPPERCASE punch words tied to your coined song story (max 11 chars).\n"
         "4) `scenes`: list of 8 dicts: {'id': 'scene_01'..'scene_08', 'section': str, 'layout': 'left'|'right'|'center', 'hero_word': str, "
         "'want_video': bool (exactly 2 chorus scenes true), 'beat_shake': false, "
-        "'prompt': 'painterly Indian epic 16:9 artwork; for scene_01, scene_03, scene_06 ALWAYS depict a LARGE dramatic close-up / waist-up focal hero portrait of the EXACT target deity centered/right filling 60-75% of vertical height with glowing eyes, golden divine aura, and dark open uncluttered space on the upper-left sky for bold thumbnail typography (NEVER tiny distant figures); single unified frame, no split screen, no text, no watermark', "
+        "'prompt': 'original painterly Indian epic 16:9 concept art (no actors/movies/text/watermark); for scene_01, scene_03, scene_06 ALWAYS depict a LARGE dramatic close-up / waist-up focal hero portrait of the EXACT target deity centered/right filling 60-75% of vertical height with luminous divine eyes and open uncluttered upper-left sky for typography (NEVER tiny distant figures)', "
         "'video_prompt': 'smooth slow camera push-in, drifting embers/mist, smooth 24fps motion, no text (required if want_video is true)'}.\n"
-        "5) `title_variants`: 3 high-CTR single-track titles; `title_variants_8h`: 3 distinct 8-hour titles explicitly containing '8 HOURS' / '8 HOUR' / '8 Ghante'.\n"
-        "6) `thumbnail_variants`: 3 viral clickable dicts {'headline': 1-2 punchy UPPERCASE power words e.g. 'SHRI RAM' / 'SHIV SHAKTI' (NEVER generic like 'BHARAT'), 'subhead': emotional 3-5 Hinglish hook words e.g. 'Subah Ki Divya Shanti', 'pill': 'SUNO DIL SE'|'MORNING BHAKTI'|'2K DEVOTIONAL ANTHEM'}; "
-        "`thumbnail_variants_8h`: 3 dicts {'headline': 1-2 UPPERCASE deity words, 'subhead': '8 Hour ...', 'pill': '8 HOURS • NON-STOP'|'8 HOURS • DEEP PEACE'|'8 GHANTE • AKHAND DHUN'}.\n"
-        "7) `description` (1500+ chars with hashtags) and `tags` (18 SEO tags)."
+        "5) `title_variants`: list of 3 COMPLETELY DIFFERENT high-CTR YouTube titles (40-92 chars each; different opening words & distinct viewer hooks: #1 poetic song hook, #2 emotional curiosity/story hook, #3 pure acoustic/devotional atmosphere hook — NEVER 3 copies of the same sentence!).\n"
+        "   `title_variants_8h`: list of 3 COMPLETELY DIFFERENT 8-hour YouTube stream titles explicitly containing '8 HOURS' / '8 HOUR' / '8 Ghante' with distinct nighttime sleep / Brahma Muhurta / puja meditation angles.\n"
+        "   `reel_title`: 1 intriguing <90 char YouTube Shorts title with `#Shorts` and unique deity hook (NOT 'SONG OUT NOW | ...').\n"
+        "6) `thumbnail_variants`: 3 distinct clickable dicts {'headline': 1-2 unique UPPERCASE power words (each variant MUST differ from the others & NEVER generic like 'BHARAT'), 'subhead': intriguing 3-5 Hinglish hook words unique per card, 'pill': crisp 2-3 word badge}.\n"
+        "   `thumbnail_variants_8h`: 3 distinct dicts {'headline': 1-2 unique UPPERCASE words, 'subhead': unique 8-Hour sleep/meditation hook, 'pill': '8 HOURS • DEEP SLEEP'|'8 HOURS • BRAHMA MUHURTA'|'8 GHANTE • AKHAND DHUN'}.\n"
+        "7) `description` (1500+ chars with hashtags + original copyright-free original music note) and `tags` (22-26 rich high-intent SEO tags blending Hinglish & English searches, acoustic instruments, meditation/puja occasions, and deity synonyms — zero competitor artist/label names)."
     )
-    user_prompt = f"Create today's complete devotional anthem for {deity} ({spec['theme']}, {spec['vocal_style']}, {bpm} BPM).{trends_note}"
+    user_prompt = f"Create today's 100% original, copyright-free devotional release for {deity} ({spec['theme']}, {spec['vocal_style']}, {bpm} BPM).{history_note}{trends_note}"
     pack = call_groq_complete_json(
         sys_prompt,
         user_prompt,
-        _validate_modern_song_pack,
+        lambda p: _validate_modern_song_pack(p, recent_titles=recent_titles),
         checkpoint_path=work_dir / "song.json",
-        temperature=0.72,
+        temperature=0.82,
         max_tokens=8192,
     )
     merged = {**spec, **pack}
@@ -926,8 +1055,8 @@ def build_promo_reel_9x16(
     }}
     .bot-box {{ position: absolute; bottom: 165px; left: 64px; right: 64px; text-align: center; }}
     .sub {{
-      font-family: 'Georgia', 'Liberation Serif', 'DejaVu Serif', serif; font-weight: 800; font-size: 44px; color: #FFFDF7;
-      text-shadow: 0 2px 4px rgba(0,0,0,0.95);
+      font-family: 'ETBold', 'Montserrat', 'Lato', 'Segoe UI', sans-serif; font-weight: 800; font-size: 42px; letter-spacing: 0.4px; color: #FFFDF7;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.95);
     }}
     .cta {{
       display: inline-block; margin-top: 24px; padding: 18px 42px; border-radius: 16px; white-space: nowrap;
@@ -960,8 +1089,9 @@ def build_promo_reel_9x16(
     out_reel_mp4.parent.mkdir(parents=True, exist_ok=True)
     vcodec = ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "20"] if encoder == "h264_nvenc" else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
     fade_out_st = max(0.5, clip_dur - 0.8)
+    # Softly blur top/bottom 9:16 ambient backdrop so baked-in 16:9 lyrics never collide behind Reel headline/CTA
     filt = (
-        "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=28:8,eq=brightness=-0.22[bg];"
+        "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=28:8,eq=brightness=-0.24[bg];"
         "[0:v]scale=1080:-2[fg];"
         "[bg][fg]overlay=0:(H-h)/2[comp];"
         "[comp][1:v]overlay=0:0,format=yuv420p[vout];"
@@ -1304,16 +1434,22 @@ def main() -> None:
 
         if out_reel.exists() and not (upload_state.get("reel") or {}).get("video_id"):
             sr_out = work_dir / "up_reel.json"
+            reel_title = str(song_meta.get("reel_title") or "").strip()
+            if not reel_title:
+                alt_hook = (ab1.get("title_variants") or [song_meta.get("title", "Bhakti")])[min(1, max(0, len(ab1.get("title_variants") or []) - 1))]
+                reel_title = f"{alt_hook.split('|')[0].strip()} | {deity_name} #Shorts"
+            if "#shorts" not in reel_title.lower():
+                reel_title = f"{reel_title[:90].strip()} #Shorts"
             reel_desc = (
-                f"GO WATCH FULL 2K SONG ▶ {single_url}\n"
-                f"8-Hour Bhakti Stream ▶ {(upload_state.get('stream_8h') or {}).get('url', '')}\n\n"
-                f"#Shorts #{song_meta.get('deity', 'Bhakti').replace(' ', '')} #EndlessTape"
+                f"▶ Tap Related Video on this Short to watch the Full 2K Bhajan & 8-Hour Temple Stream.\n\n"
+                f"{song_meta.get('title', deity_name)} — Original Endless Tape Devotional Composition.\n\n"
+                f"#Shorts #{song_meta.get('deity', 'Bhakti').replace(' ', '')} #EndlessTape #Bhakti #2KBhajan"
             )
             res = _run_with_backoff(
                 [
                     sys.executable, str(yt_up),
                     "--video", str(out_reel),
-                    "--title", f"SONG OUT NOW | {song_meta.get('title', 'Bhakti')} #Shorts"[:100],
+                    "--title", reel_title[:100],
                     "--description", reel_desc[:5000],
                     "--tags", tags_csv + ",Shorts",
                     "--thumbnail", ab1["thumbnails"][0],

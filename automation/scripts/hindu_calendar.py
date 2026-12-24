@@ -48,19 +48,31 @@ VOCAL_MODES = [
 ]
 
 
-def pick_todays_bhajan_spec(date: dt.date | None = None, seed: int | None = None) -> dict:
-    """Return deity, theme, vocal_style, bpm (68-84), and duration_sec (135-195) for today's IST date."""
+def pick_todays_bhajan_spec(
+    date: dt.date | None = None,
+    seed: int | None = None,
+    avoid_deities: list[str] | None = None,
+    salt: int = 0,
+) -> dict:
+    """Return deity, theme, vocal_style, bpm (68-84), and duration_sec (135-195) with rotation away from recent uploads."""
     today = date or dt.datetime.now(IST).date()
-    rng = random.Random(seed if seed is not None else int(today.strftime("%Y%m%d")))
+    base_seed = seed if seed is not None else (int(today.strftime("%Y%m%d")) + int(salt))
+    rng = random.Random(base_seed)
+    avoid_low = {d.strip().lower() for d in (avoid_deities or []) if d and d.strip()}
 
     mm_dd = today.strftime("%m-%d")
     if mm_dd in FESTIVAL_WINDOWS:
         deity, theme = FESTIVAL_WINDOWS[mm_dd]
-    elif rng.random() < 0.70:
-        deity, theme = rng.choice(VAAR_DEITIES[today.weekday()])
     else:
-        deity = rng.choice(ALL_HINDU_DEITIES)
-        theme = f"{deity} Bhakti Sagar"
+        pool_vaar = [pair for pair in VAAR_DEITIES[today.weekday()] if pair[0].lower() not in avoid_low]
+        pool_all = [d for d in ALL_HINDU_DEITIES if d.lower() not in avoid_low]
+        if pool_vaar and rng.random() < 0.55:
+            deity, theme = rng.choice(pool_vaar)
+        elif pool_all:
+            deity = rng.choice(pool_all)
+            theme = f"{deity} Soulful Devotion"
+        else:
+            deity, theme = rng.choice(VAAR_DEITIES[today.weekday()])
 
     return {
         "date": today.isoformat(),

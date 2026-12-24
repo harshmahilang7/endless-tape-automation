@@ -125,6 +125,9 @@ jobs:
           PYTHON_KEYRING_BACKEND: keyring.backends.null.Keyring
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: |
           WDIR="${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}"
           python automation/scripts/gflow_lock.py acquire --bot endless-bhajan --reason "colab-song-gen" --ttl-minutes 25 --wait-minutes 60 || true
@@ -154,6 +157,9 @@ jobs:
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: |
           WDIR="${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}"
           PROF="${{ github.event.inputs.profile || 'endless-tape' }}"

@@ -129,26 +129,33 @@ def render_viral_thumbnails(jobs: list[dict], logo_path: Path | None = None) -> 
             pill = html.escape(str(job.get("pill", "")))
             is_8h = bool(job.get("is_8h", False))
 
-            # Analyze cropped/zoomed canvas directly so deity face stays large & headline stays HUGE & legible!
+            # Analyze cropped/zoomed canvas + cropped cutout so deity stays HUGE & 3D behind-crown depth works!
             tmp_bg_path = Path(job["out_path"]).with_suffix(".crop_bg.png")
+            tmp_fg_path = Path(job["out_path"]).with_suffix(".crop_fg.png") if crop_fg is not None else None
             tmp_bg_path.parent.mkdir(parents=True, exist_ok=True)
             crop_bg.convert("RGB").save(tmp_bg_path, "PNG")
-            auto = analyze_thumbnail_layout(tmp_bg_path, None, str(job.get("headline", "SHAKTI")))
-            tmp_bg_path.unlink(missing_ok=True)
+            if tmp_fg_path is not None and crop_fg is not None:
+                crop_fg.convert("RGBA").save(tmp_fg_path, "PNG")
+            try:
+                auto = analyze_thumbnail_layout(tmp_bg_path, tmp_fg_path, str(job.get("headline", "SHAKTI")))
+            finally:
+                tmp_bg_path.unlink(missing_ok=True)
+                if tmp_fg_path is not None:
+                    tmp_fg_path.unlink(missing_ok=True)
 
             align = str(auto["align"])
             hero_px = max(134 if len(headline) <= 6 else 112, int(auto["hero_px"]))
             hero_top = int(auto["hero_y_px"])
             max_w_px = max(500 if len(headline) <= 6 else 420, int(auto.get("max_w_px", 720)))
-            if sub_x0 is not None and sub_x1 is not None:
-                # Place headline clearly on opposite side of zoomed deity portrait!
+            use_fg = bool(crop_fg is not None and auto["use_fg"])
+            if sub_x0 is not None and sub_x1 is not None and not use_fg:
+                # Without cutout layer, keep headline strictly off zoomed deity silhouette
                 if sub_x0 >= 0.42:
                     align = "left"
                     max_w_px = max(480, int(round((sub_x0 + 0.04) * 1280)) - 52)
                 elif sub_x1 <= 0.58:
                     align = "right"
                     max_w_px = max(480, int(round((0.84 - sub_x1) * 1280)))
-            use_fg = bool(crop_fg is not None and auto["use_fg"])
             bot_align = "left" if align == "left" else str(auto["bot_align"])
 
             fg_uri = _pil_data_uri(crop_fg) if use_fg and crop_fg is not None else ""
@@ -201,7 +208,7 @@ def render_viral_thumbnails(jobs: list[dict], logo_path: Path | None = None) -> 
             }}
             .sub {{
                 max-width: 780px; text-align: {bot_al};
-                font-family: 'Georgia', 'Liberation Serif', serif; font-weight: 800; font-size: 42px; line-height: 1.15;
+                font-family: 'ETBold', 'Montserrat', 'Lato', 'Arial Black', sans-serif; font-weight: 800; font-size: 40px; line-height: 1.15; letter-spacing: 0.4px;
                 color: #FFFDF6;
                 text-shadow: 0 3px 6px rgba(0,0,0,0.98), 0 8px 24px rgba(0,0,0,0.95);
             }}
