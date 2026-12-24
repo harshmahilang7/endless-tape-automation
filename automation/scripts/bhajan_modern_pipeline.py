@@ -13,17 +13,21 @@ Orchestrates:
 from __future__ import annotations
 
 import argparse
+import base64
 import gc
 import html
 import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+from io import BytesIO
 from pathlib import Path
 
 import cv2
@@ -966,6 +970,82 @@ def _try_upscale_image_2k(gflow_bin: str, json_stdout: str, profile: str, projec
     return False
 
 
+def _center_crop_16_9_hd(img: Image.Image, target_w: int = 1920, target_h: int = 1080) -> Image.Image:
+    """Center-crop any PIL Image to clean 16:9 widescreen RGB."""
+    rgb = img.convert("RGB")
+    target_ratio = target_w / target_h
+    w, h = rgb.size
+    if w / max(1, h) < target_ratio:
+        new_h = max(1, int(w / target_ratio))
+        top = (h - new_h) // 2
+        rgb = rgb.crop((0, top, w, top + new_h))
+    else:
+        new_w = max(1, int(h * target_ratio))
+        left = (w - new_w) // 2
+        rgb = rgb.crop((left, 0, left + new_w, h))
+    return rgb.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
+
+def _generate_fallback_scene_image(prompt: str, out_png: Path) -> bool:
+    """Generate clean 1920x1080 fallback scene image (Cloudflare Flux -> AP123/SDXL-Lightning -> Pollinations)."""
+    import requests
+
+    full_prompt = f"{prompt}, wide 16:9 landscape, ultra detailed, cinematic devotional lighting, serene"
+    cf_account = os.environ.get("CF_ACCOUNT_ID", "").strip()
+    cf_token = os.environ.get("CF_API_TOKEN", "").strip()
+    if cf_account and cf_token:
+        try:
+            print(f"[fallback] Trying Cloudflare Flux for {out_png.name}...", flush=True)
+            resp = requests.post(
+                f"https://api.cloudflare.com/client/v4/accounts/{cf_account}/ai/run/@cf/black-forest-labs/flux-1-schnell",
+                headers={"Authorization": f"Bearer {cf_token}"},
+                json={"prompt": full_prompt, "num_steps": 6},
+                timeout=90,
+            )
+            resp.raise_for_status()
+            b64 = resp.json().get("result", {}).get("image")
+            if b64:
+                img = Image.open(BytesIO(base64.b64decode(b64)))
+                _center_crop_16_9_hd(img).save(out_png)
+                print(f"[fallback] Saved {out_png.name} via Cloudflare Flux", flush=True)
+                return True
+        except Exception as exc:
+            print(f"[fallback] Cloudflare Flux skipped ({exc}); trying SDXL-Lightning...", flush=True)
+
+    try:
+        from gradio_client import Client
+
+        print(f"[fallback] Trying AP123/SDXL-Lightning (8-Step) for {out_png.name}...", flush=True)
+        hf_token = os.environ.get("HF_TOKEN") or None
+        client = Client("AP123/SDXL-Lightning", token=hf_token) if hf_token else Client("AP123/SDXL-Lightning")
+        result = client.predict(full_prompt, "8-Step", api_name="/generate_image")
+        img_path = result[0] if isinstance(result, (list, tuple)) else result
+        if isinstance(img_path, dict) and "path" in img_path:
+            img_path = img_path["path"]
+        if img_path and os.path.exists(str(img_path)):
+            _center_crop_16_9_hd(Image.open(str(img_path))).save(out_png)
+            print(f"[fallback] Saved {out_png.name} via AP123/SDXL-Lightning", flush=True)
+            return True
+    except Exception as exc:
+        print(f"[fallback] SDXL-Lightning skipped ({exc}); trying Pollinations...", flush=True)
+
+    try:
+        encoded = urllib.parse.quote(f"{prompt}, cinematic devotional art, 16:9 widescreen, high detail")
+        resp = requests.get(
+            f"https://image.pollinations.ai/prompt/{encoded}?width=1280&height=780&nologo=true",
+            timeout=90,
+        )
+        resp.raise_for_status()
+        raw_img = Image.open(BytesIO(resp.content)).convert("RGB")
+        cropped = raw_img.crop((0, 0, raw_img.width, max(100, raw_img.height - 60)))
+        cropped.resize((1920, 1080), Image.Resampling.LANCZOS).save(out_png)
+        print(f"[fallback] Saved {out_png.name} via Pollinations", flush=True)
+        return True
+    except Exception as exc:
+        print(f"[fallback] Pollinations failed for {out_png.name}: {exc}", flush=True)
+        return False
+
+
 def generate_visual_pack(
     work_dir: Path,
     gflow_bin: str,
@@ -994,75 +1074,85 @@ def generate_visual_pack(
     waf_tokens = ("account-safety", "WafRejectionError", "PUBLIC_ERROR_UNUSUAL_ACTIVITY")
     reauth_tokens = ('"next_action": "reauth"', '"next_action":"reauth"', "auth-expired", "auth-missing", "flow-account-chooser", "Confirm it's you")
     abort_tokens = waf_tokens + reauth_tokens
+    flow_blocked = False
 
     for idx_sc, sc in enumerate(scenes_spec):
         sid = sc["id"]
         raw_png = raw_dir / f"{sid}.png"
         clean_png = clean_dir / f"{sid}_clean.png"
+        used_fallback_img = False
 
         if not raw_png.exists() or raw_png.stat().st_size < 50_000:
-            if idx_sc > 0:
-                pause_s = random.uniform(18.0, 26.0)
-                print(f"[nano2] Anti-WAF pacing sleep {pause_s:.1f}s before {sid}...", flush=True)
-                time.sleep(pause_s)
-            print(f"[nano2] Generating {sid} (0 credits, profile={active_profile})...", flush=True)
-            while True:
-                t2i_cmd = [
-                    gflow_bin, "image", "t2i",
-                    "--profile", active_profile,
-                    "--model", "nano2",
-                    "--aspect", "16:9",
-                    "--out-file", str(raw_png),
-                    "--json",
-                ]
-                if shared_pid:
-                    t2i_cmd.extend(["--project", shared_pid])
-                t2i_cmd.append(sc["prompt"])
-                res = _run_with_backoff(
-                    t2i_cmd,
-                    label=f"nano2 {sid}",
-                    max_attempts=3,
-                    base_wait_s=25.0,
-                    abort_on_substrings=abort_tokens,
-                )
-                combined_err = (res.stdout or "") + "\n" + (res.stderr or "")
-                hit_waf = any(tok in combined_err for tok in waf_tokens)
-                hit_reauth = any(tok in combined_err for tok in reauth_tokens)
-                err_summary = _summarize_cli_error(res.stdout or "", res.stderr or "")
-                if res.returncode == 0 and raw_png.exists() and raw_png.stat().st_size >= 50_000:
-                    if idx_sc in (0, 2, 5) and res.stdout:
-                        # Upscale top 3 hero/thumbnail scenes natively to Flow 2K (~2752x1536, 0 credits) while keeping total requests <= 11
-                        _try_upscale_image_2k(gflow_bin, res.stdout, active_profile, shared_pid, raw_png)
-                    if not raw_png.exists():
-                        continue
-                    im_chk = cv2.imread(str(raw_png))
-                    if im_chk is not None:
-                        print(f"[nano2] {sid} downloaded -> {im_chk.shape[1]}x{im_chk.shape[0]}px ({raw_png.stat().st_size // 1024} KB)", flush=True)
-                    break
-                if hit_waf or hit_reauth:
-                    print(f"[flow] Non-retryable Flow stop on {sid}: {err_summary}", flush=True)
-                    alt = next((pr for pr in all_profiles if pr not in tried_profiles), None)
-                    if alt:
-                        print(f"[flow] Rotating cleanly to alternate profile '{alt}'...", flush=True)
-                        tried_profiles.add(alt)
-                        active_profile = alt
-                        shared_pid = _ensure_shared_flow_project(gflow_bin, active_profile, f"EndlessTape-{work_dir.name}")
-                        time.sleep(5.0)
-                        continue
-                    if hit_reauth:
-                        raise RuntimeError(
-                            f"Google Flow requires interactive re-auth / 'Confirm it's you' on profile '{active_profile}' "
-                            f"({err_summary}). Refresh session (`gflow auth login`) and re-upload gflow-session to gflow-hub."
-                        )
-                    raise RuntimeError(
-                        f"Google Flow WAF / account-safety active on profile '{active_profile}' during {sid} "
-                        f"({err_summary}; aborted immediately without hammering; cool down 30-60 min or rotate profile)."
+            if flow_blocked:
+                used_fallback_img = _generate_fallback_scene_image(sc["prompt"], raw_png)
+                if not used_fallback_img:
+                    raise RuntimeError(f"Fallback image generation failed on {sid} while Flow was unavailable.")
+            else:
+                if idx_sc > 0:
+                    pause_s = random.uniform(18.0, 26.0)
+                    print(f"[nano2] Anti-WAF pacing sleep {pause_s:.1f}s before {sid}...", flush=True)
+                    time.sleep(pause_s)
+                print(f"[nano2] Generating {sid} (0 credits, profile={active_profile})...", flush=True)
+                while True:
+                    t2i_cmd = [
+                        gflow_bin, "image", "t2i",
+                        "--profile", active_profile,
+                        "--model", "nano2",
+                        "--aspect", "16:9",
+                        "--out-file", str(raw_png),
+                        "--json",
+                    ]
+                    if shared_pid:
+                        t2i_cmd.extend(["--project", shared_pid])
+                    t2i_cmd.append(sc["prompt"])
+                    res = _run_with_backoff(
+                        t2i_cmd,
+                        label=f"nano2 {sid}",
+                        max_attempts=3,
+                        base_wait_s=25.0,
+                        abort_on_substrings=abort_tokens,
                     )
-                raise RuntimeError(f"nano2 failed on {sid} after retries: {err_summary}")
+                    combined_err = (res.stdout or "") + "\n" + (res.stderr or "")
+                    hit_waf = any(tok in combined_err for tok in waf_tokens)
+                    hit_reauth = any(tok in combined_err for tok in reauth_tokens)
+                    err_summary = _summarize_cli_error(res.stdout or "", res.stderr or "")
+                    if res.returncode == 0 and raw_png.exists() and raw_png.stat().st_size >= 50_000:
+                        if idx_sc in (0, 2, 5) and res.stdout:
+                            # Upscale top 3 hero/thumbnail scenes natively to Flow 2K (~2752x1536, 0 credits) while keeping total requests <= 11
+                            _try_upscale_image_2k(gflow_bin, res.stdout, active_profile, shared_pid, raw_png)
+                        if not raw_png.exists():
+                            continue
+                        im_chk = cv2.imread(str(raw_png))
+                        if im_chk is not None:
+                            print(f"[nano2] {sid} downloaded -> {im_chk.shape[1]}x{im_chk.shape[0]}px ({raw_png.stat().st_size // 1024} KB)", flush=True)
+                        break
+                    if hit_waf or hit_reauth:
+                        print(f"[flow] Non-retryable Flow stop on {sid}: {err_summary}", flush=True)
+                        alt = next((pr for pr in all_profiles if pr not in tried_profiles), None)
+                        if alt:
+                            print(f"[flow] Rotating cleanly to alternate profile '{alt}'...", flush=True)
+                            tried_profiles.add(alt)
+                            active_profile = alt
+                            shared_pid = _ensure_shared_flow_project(gflow_bin, active_profile, f"EndlessTape-{work_dir.name}")
+                            time.sleep(5.0)
+                            continue
+                    print(
+                        f"[flow] Flow unavailable on {sid} ({err_summary}); switching to clean fallback (CF/SDXL/Pollinations)...",
+                        flush=True,
+                    )
+                    flow_blocked = True
+                    allow_video = False
+                    used_fallback_img = _generate_fallback_scene_image(sc["prompt"], raw_png)
+                    if not used_fallback_img:
+                        raise RuntimeError(f"Google Flow failed ({err_summary}) and visual fallback failed on {sid}.")
+                    break
 
         if not clean_png.exists() or clean_png.stat().st_size < 50_000:
-            print(f"[watermark] Stripping Gemini watermark -> {clean_png.name}")
-            remove_gemini_watermark_file(raw_png, clean_png)
+            if used_fallback_img:
+                shutil.copyfile(raw_png, clean_png)
+            else:
+                print(f"[watermark] Stripping Gemini watermark -> {clean_png.name}")
+                remove_gemini_watermark_file(raw_png, clean_png)
 
         entry = {
             "id": sid,
