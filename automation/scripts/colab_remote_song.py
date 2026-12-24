@@ -2,15 +2,18 @@
 
 Runs inside Ubuntu CI (`--auth=adc` via decrypted `/tmp/colab_token.json`) to:
   1. Generate/resume Groq `song.json` (`--auto-groq`).
-  2. Provision a free Colab T4 GPU runtime via `colab new --gpu T4`.
-  3. Execute sequential GPU stages (ACE-Step 1.5 + RagaLoRA -> unload VRAM -> Faster-Whisper).
-  4. Download `song.wav` and `whisper_raw.json` cleanly back to Ubuntu `work_dir`.
-  5. Always terminate the Colab VM (`colab stop`) and wait-and-retry if T4 quota/reset occurs.
+  2. Clean up any orphaned remote Colab sessions so allocation never hits limit.
+  3. Allocate ONE free Colab T4 GPU runtime via `colab_cli` Python API.
+  4. Launch `worker.py` detached (`start_new_session=True`) so it survives any
+     Jupyter WebSocket hiccup, streaming logs over WebSocket with automatic
+     HTTPS `ContentsClient` polling fallback if WebSocket drops.
+  5. Download `song.wav` and `whisper_raw.json`, always unassigning the VM on exit.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import subprocess
@@ -19,12 +22,15 @@ import time
 import uuid
 from pathlib import Path
 
+os.environ.setdefault("REQUEST_TIMEOUT", "45")
+os.environ.setdefault("COLAB_CLI_REQUEST_TIMEOUT", "120")
+
 SCRIPTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 
 _REMOTE_GEN_SCRIPT = r"""
-import gc, glob, json, os, shutil, sys
+import gc, glob, json, os, shutil, sys, time
 from pathlib import Path
 
 WORK = Path("/content/bhajan_remote")
@@ -33,22 +39,26 @@ dur = int(os.environ.get("SONG_DURATION", meta.get("target_duration_s", 150)))
 wav_out = WORK / "song.wav"
 
 if not wav_out.exists() or wav_out.stat().st_size < 200_000:
+    t0 = time.monotonic()
     sys.path.insert(0, "/content/ACE-Step-1.5")
     import torch
     from acestep.handler import AceStepHandler
     from acestep.llm_inference import LLMHandler
     from acestep.inference import GenerationParams, GenerationConfig, generate_music
+    from acestep.model_downloader import ensure_lm_model
 
+    ckpt_dir = "/content/ACE-Step-1.5/checkpoints"
     lora_dir = Path("/content/ACE-Step-1.5/ragalora")
-    print("[colab-gen] Initializing ACE-Step 1.5 Turbo DiT (with CPU offload for 15GB T4)...", flush=True)
+    print("[colab-gen] Initializing ACE-Step 1.5 Turbo DiT (T4 CPU offload enabled)...", flush=True)
     dit = AceStepHandler()
     init_msg, ok = dit.initialize_service(
         project_root="/content/ACE-Step-1.5",
         config_path="acestep-v15-turbo",
         device="cuda",
         offload_to_cpu=True,
+        offload_dit_to_cpu=False,
     )
-    print(f"[colab-gen] DiT init ok={ok}: {init_msg}", flush=True)
+    print(f"[colab-gen] DiT init ok={ok} ({time.monotonic() - t0:.1f}s): {init_msg}", flush=True)
     if not ok:
         raise RuntimeError(f"DiT initialization failed: {init_msg}")
 
@@ -57,25 +67,36 @@ if not wav_out.exists() or wav_out.stat().st_size < 200_000:
     print("[colab-gen] set_use_lora:", dit.set_use_lora(True), flush=True)
     print("[colab-gen] set_lora_scale:", dit.set_lora_scale(0.45), flush=True)
 
-    print("[colab-gen] Initializing 5Hz LM (pt backend, offload_to_cpu=True)...", flush=True)
     llm = LLMHandler()
     lm_ok = False
-    for lm_name in ("acestep-5Hz-lm-1.7B", "acestep-5Hz-lm-0.6B"):
-        lm_msg, lm_ok = llm.initialize(
-            checkpoint_dir="/content/ACE-Step-1.5/checkpoints",
-            lm_model_path=lm_name,
-            backend="pt",
-            device="cuda",
-            offload_to_cpu=True,
-        )
-        print(f"[colab-gen] LM ({lm_name}) ok={lm_ok}: {lm_msg}", flush=True)
-        if lm_ok:
-            break
+    # Prefer 0.6B first so free Colab 12.7 GB host RAM + 15 GB T4 VRAM never OOMs.
+    for lm_name in ("acestep-5Hz-lm-0.6B", "acestep-5Hz-lm-1.7B"):
+        try:
+            print(f"[colab-gen] Ensuring 5Hz LM weights: {lm_name}...", flush=True)
+            dl_ok, dl_msg = ensure_lm_model(model_name=lm_name, checkpoints_dir=ckpt_dir)
+            print(f"[colab-gen] ensure_lm_model({lm_name}) ok={dl_ok}: {dl_msg}", flush=True)
+            if not dl_ok:
+                continue
+            lm_msg, lm_ok = llm.initialize(
+                checkpoint_dir=ckpt_dir,
+                lm_model_path=lm_name,
+                backend="pt",
+                device="cuda",
+                offload_to_cpu=True,
+            )
+            print(f"[colab-gen] LM ({lm_name}) init ok={lm_ok}: {lm_msg}", flush=True)
+            if lm_ok:
+                break
+        except Exception as lm_exc:
+            print(f"[colab-gen] LM ({lm_name}) warning: {lm_exc}", flush=True)
 
     params = GenerationParams(
         task_type="text2music",
         thinking=bool(lm_ok),
-        caption=meta.get("audio_caption", "Modern studio Indian devotional bhajan, soulful vocals, bamboo bansuri, acoustic tabla, dholak, harmonium, manjira"),
+        caption=meta.get(
+            "audio_caption",
+            "Modern studio Indian devotional bhajan, soulful vocals, bamboo bansuri, acoustic tabla, dholak, harmonium, manjira",
+        ),
         lyrics=meta["lyrics"],
         bpm=max(68, min(78, int(meta.get("bpm", 74)))),
         vocal_language="hi",
@@ -85,7 +106,7 @@ if not wav_out.exists() or wav_out.stat().st_size < 200_000:
     )
     out_dir = Path("/content/bhajan_out")
     out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"[colab-gen] Generating {dur}s song with thinking={lm_ok}...", flush=True)
+    print(f"[colab-gen] Generating {dur}s song (thinking={lm_ok})...", flush=True)
     res = generate_music(
         dit,
         llm,
@@ -105,21 +126,29 @@ if not wav_out.exists() or wav_out.stat().st_size < 200_000:
         if wavs:
             src_audio = wavs[-1]
     if not src_audio or not Path(src_audio).exists():
-        raise RuntimeError(f"ACE-Step did not produce a wav file (success={getattr(res, 'success', None)}, error={getattr(res, 'error', None)}, status={getattr(res, 'status_message', None)})")
+        raise RuntimeError(
+            f"ACE-Step did not produce wav (success={getattr(res, 'success', None)}, "
+            f"error={getattr(res, 'error', None)}, status={getattr(res, 'status_message', None)})"
+        )
     shutil.copy2(src_audio, str(wav_out))
-    print(f"[colab-gen] Saved {wav_out} ({wav_out.stat().st_size // 1024} KB)", flush=True)
+    print(f"[colab-gen] Saved {wav_out} ({wav_out.stat().st_size // 1024} KB) in {time.monotonic() - t0:.1f}s", flush=True)
     del dit, llm
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 """
 
+
 _REMOTE_WORKER = r"""
-import gc, json, os, subprocess, sys
+import gc, json, os, subprocess, sys, traceback
 from pathlib import Path
 
 WORK = Path("/content/bhajan_remote")
 WORK.mkdir(parents=True, exist_ok=True)
+DONE_FILE = WORK / "DONE"
+ERR_FILE = WORK / "ERROR.txt"
+DONE_FILE.unlink(missing_ok=True)
+ERR_FILE.unlink(missing_ok=True)
 
 def _sh(cmd, cwd=None):
     print(f"[colab-worker] $ {cmd}", flush=True)
@@ -134,96 +163,92 @@ def _sh(cmd, cwd=None):
     )
     assert proc.stdout is not None
     for line in proc.stdout:
-        print(line.rstrip(), flush=True)
+        s = line.rstrip()
+        if s:
+            print(s, flush=True)
     rc = proc.wait()
     if rc != 0:
         raise RuntimeError(f"Command failed (exit {rc}): {cmd}")
 
-if not Path("/content/ACE-Step-1.5").exists():
-    _sh("git clone --depth 1 https://github.com/ACE-Music/ACE-Step-1.5.git /content/ACE-Step-1.5")
+try:
+    if not Path("/content/ACE-Step-1.5").exists():
+        _sh("git clone --depth 1 https://github.com/ACE-Music/ACE-Step-1.5.git /content/ACE-Step-1.5")
 
-_sh("pip install -q uv hf_xet huggingface_hub faster-whisper")
+    _sh("pip install -q uv hf_xet huggingface_hub faster-whisper")
 
-from huggingface_hub import snapshot_download
-lora_dir = Path("/content/ACE-Step-1.5/ragalora")
-if not lora_dir.exists() or not any(lora_dir.iterdir()):
-    print("[colab-worker] Downloading RagaLoRA adapter...", flush=True)
-    snapshot_download("veeceey/RagaLoRA-indian-music-ace-step", local_dir=str(lora_dir))
+    from huggingface_hub import snapshot_download
+    lora_dir = Path("/content/ACE-Step-1.5/ragalora")
+    if not lora_dir.exists() or not any(lora_dir.iterdir()):
+        print("[colab-worker] Downloading RagaLoRA adapter...", flush=True)
+        snapshot_download("veeceey/RagaLoRA-indian-music-ace-step", local_dir=str(lora_dir))
 
-wav_out = WORK / "song.wav"
-if not wav_out.exists() or wav_out.stat().st_size < 200_000:
-    _sh("uv sync --no-dev", cwd="/content/ACE-Step-1.5")
-    _sh("uv run --no-sync python -u /content/bhajan_remote/generate.py", cwd="/content/ACE-Step-1.5")
+    wav_out = WORK / "song.wav"
+    if not wav_out.exists() or wav_out.stat().st_size < 200_000:
+        _sh("uv sync --no-dev", cwd="/content/ACE-Step-1.5")
+        _sh("uv run --no-sync python -u /content/bhajan_remote/generate.py", cwd="/content/ACE-Step-1.5")
 
-whisper_out = WORK / "whisper_raw.json"
-if not whisper_out.exists():
-    print("[colab-worker] Running Faster-Whisper word sync on generated song.wav...", flush=True)
-    from faster_whisper import WhisperModel
-    wm = WhisperModel("small", device="cpu", compute_type="int8")
-    segs, _ = wm.transcribe(str(wav_out), word_timestamps=True, language="hi")
-    out = []
-    for s in segs:
-        out.append({
-            "start": round(float(s.start), 2),
-            "end": round(float(s.end), 2),
-            "text": s.text.strip(),
-            "words": [{"start": round(float(w.start), 2), "end": round(float(w.end), 2), "word": w.word.strip()} for w in (s.words or [])],
-        })
-    whisper_out.write_text(json.dumps({"segments": out}, ensure_ascii=False, indent=2), encoding="utf-8")
-    del wm
-    gc.collect()
+    whisper_out = WORK / "whisper_raw.json"
+    if not whisper_out.exists():
+        print("[colab-worker] Running Faster-Whisper word sync on song.wav...", flush=True)
+        from faster_whisper import WhisperModel
+        try:
+            wm = WhisperModel("small", device="cuda", compute_type="float16")
+            segs, _ = wm.transcribe(str(wav_out), word_timestamps=True, language="hi")
+            out = [
+                {
+                    "start": round(float(s.start), 2),
+                    "end": round(float(s.end), 2),
+                    "text": s.text.strip(),
+                    "words": [
+                        {"start": round(float(w.start), 2), "end": round(float(w.end), 2), "word": w.word.strip()}
+                        for w in (s.words or [])
+                    ],
+                }
+                for s in segs
+            ]
+        except Exception as gpu_w_exc:
+            print(f"[colab-worker] Whisper CUDA fallback to CPU ({gpu_w_exc})", flush=True)
+            wm = WhisperModel("small", device="cpu", compute_type="int8")
+            segs, _ = wm.transcribe(str(wav_out), word_timestamps=True, language="hi")
+            out = [
+                {
+                    "start": round(float(s.start), 2),
+                    "end": round(float(s.end), 2),
+                    "text": s.text.strip(),
+                    "words": [
+                        {"start": round(float(w.start), 2), "end": round(float(w.end), 2), "word": w.word.strip()}
+                        for w in (s.words or [])
+                    ],
+                }
+                for s in segs
+            ]
+        whisper_out.write_text(json.dumps({"segments": out}, ensure_ascii=False, indent=2), encoding="utf-8")
+        del wm
+        gc.collect()
 
-print("COLAB_STAGE_DONE", flush=True)
+    DONE_FILE.write_text("COLAB_STAGE_DONE\n", encoding="utf-8")
+    print("COLAB_STAGE_DONE", flush=True)
+except Exception as exc:
+    tb = traceback.format_exc()
+    print(tb, flush=True)
+    ERR_FILE.write_text(tb, encoding="utf-8")
+    sys.exit(1)
 """
 
 
-def _colab_cmd(
-    args_list: list[str],
-    *,
-    check: bool = True,
-    input_text: str | None = None,
-    stream: bool = False,
-) -> subprocess.CompletedProcess[str]:
-    base = ["colab", "--auth=adc", *args_list]
-    if stream:
-        proc = subprocess.Popen(
-            base,
-            stdin=subprocess.PIPE if input_text is not None else None,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-        )
-        if input_text is not None and proc.stdin is not None:
-            proc.stdin.write(input_text)
-            proc.stdin.close()
-        lines: list[str] = []
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            clean = line.rstrip("\r\n")
-            lines.append(clean)
-            if clean:
-                print(clean, flush=True)
-        rc = proc.wait()
-        out_txt = "\n".join(lines[-80:])
-        if check and rc != 0:
-            raise RuntimeError(f"colab command failed ({' '.join(args_list)}): {out_txt}")
-        return subprocess.CompletedProcess(base, rc, stdout="\n".join(lines), stderr="")
+def _init_colab_state():
+    from colab_cli.auth import AuthProvider
+    from colab_cli.common import state
 
-    res = subprocess.run(base, input=input_text, capture_output=True, text=True)
-    if check and res.returncode != 0:
-        raise RuntimeError(f"colab command failed ({' '.join(args_list)}): {(res.stdout or '') + (res.stderr or '')}")
-    return res
+    state.auth_provider = AuthProvider.ADC
+    return state
 
 
 def _cleanup_all_remote_sessions() -> int:
     """Terminate all active/orphaned Colab runtimes on the authenticated account."""
     stopped = 0
     try:
-        from colab_cli.auth import AuthProvider
-        from colab_cli.common import state
-
-        state.auth_provider = AuthProvider.ADC
+        state = _init_colab_state()
         assignments = state.client.list_assignments() or []
         for a in assignments:
             ep = getattr(a, "endpoint", "") or ""
@@ -242,17 +267,181 @@ def _cleanup_all_remote_sessions() -> int:
         except Exception:
             pass
     except Exception as exc:
-        print(f"[colab-remote] Internal cleanup fallback via CLI ({exc})", flush=True)
-        _colab_cmd(["stop", "--all"], check=False)
-        res = _colab_cmd(["sessions"], check=False)
-        for line in (res.stdout or "").splitlines():
-            for tok in line.replace("|", " ").split():
-                if tok.startswith("m-") or "colab" in tok or tok.startswith("ep-"):
-                    _colab_cmd(["stop", "-s", tok], check=False)
-                    stopped += 1
+        print(f"[colab-remote] Cleanup CLI fallback ({exc})", flush=True)
+        subprocess.run(["colab", "--auth=adc", "stop", "--all"], capture_output=True, text=True)
     if stopped:
         time.sleep(4)
     return stopped
+
+
+def _safe_stop_runtime(runtime) -> None:
+    if runtime is None:
+        return
+    try:
+        runtime.stop(shutdown_kernel=False)
+    except Exception:
+        pass
+
+
+def _refresh_proxy_session(state, endpoint: str, fallback_session):
+    from colab_cli.state import SessionState
+
+    try:
+        for a in state.client.list_assignments() or []:
+            if getattr(a, "endpoint", "") == endpoint and getattr(a, "runtime_proxy_info", None):
+                info = a.runtime_proxy_info
+                return SessionState(
+                    name=fallback_session.name,
+                    token=info.token,
+                    url=info.url,
+                    endpoint=endpoint,
+                    token_expires_at=info.expires_at(),
+                    variant=fallback_session.variant,
+                    accelerator=fallback_session.accelerator,
+                    machine_shape=fallback_session.machine_shape,
+                )
+    except Exception:
+        pass
+    return fallback_session
+
+
+def _download_remote_file(contents, remote_rel: str, local_path: Path) -> bool:
+    for candidate in (f"content/bhajan_remote/{remote_rel}", f"bhajan_remote/{remote_rel}"):
+        try:
+            contents.download(candidate, str(local_path))
+            return True
+        except Exception:
+            continue
+    return False
+
+
+def _poll_until_done_via_https(
+    state,
+    endpoint: str,
+    sess_state,
+    work_dir: Path,
+    printed_len: int,
+    deadline_ts: float,
+) -> tuple[bool, int]:
+    """Poll remote detached worker.log / DONE / ERROR.txt over pure HTTPS ContentsClient."""
+    from colab_cli.contents import ContentsClient
+
+    log_tmp = work_dir / "_remote_worker.log"
+    done_tmp = work_dir / "_remote_DONE"
+    err_tmp = work_dir / "_remote_ERROR.txt"
+    for p in (log_tmp, done_tmp, err_tmp):
+        p.unlink(missing_ok=True)
+
+    cur_sess = sess_state
+    last_refresh = time.monotonic()
+
+    try:
+        while time.monotonic() < deadline_ts:
+            if time.monotonic() - last_refresh > 240:
+                cur_sess = _refresh_proxy_session(state, endpoint, cur_sess)
+                last_refresh = time.monotonic()
+
+            contents = ContentsClient(cur_sess)
+            if _download_remote_file(contents, "worker.log", log_tmp) and log_tmp.exists():
+                txt = log_tmp.read_text(encoding="utf-8", errors="ignore")
+                if len(txt) > printed_len:
+                    delta = txt[printed_len:]
+                    for ln in delta.splitlines():
+                        if ln.strip():
+                            print(ln, flush=True)
+                    printed_len = len(txt)
+
+            if _download_remote_file(contents, "ERROR.txt", err_tmp) and err_tmp.exists():
+                err_txt = err_tmp.read_text(encoding="utf-8", errors="ignore")
+                raise RuntimeError(f"Remote Colab worker failed:\n{err_txt[-2000:]}")
+
+            if _download_remote_file(contents, "DONE", done_tmp) and done_tmp.exists():
+                return True, printed_len
+
+            print("[colab-remote] Worker running on Colab T4 (HTTPS monitor alive)...", flush=True)
+            time.sleep(10)
+    finally:
+        for p in (log_tmp, done_tmp, err_tmp):
+            p.unlink(missing_ok=True)
+
+    raise TimeoutError("Timed out waiting for remote Colab worker DONE marker.")
+
+
+def _connect_runtime_with_retry(url: str, token: str):
+    from colab_cli.runtime import ColabRuntime
+
+    last_exc: Exception | None = None
+    for ws_try in range(1, 4):
+        rt = ColabRuntime(url, token)
+        try:
+            kc = rt.kernel_client
+            ws_client = kc._manager.client
+            if ws_client.connection_ready.wait(timeout=25):
+                return rt
+            raise RuntimeError("WebSocket connection_ready timed out after 25s")
+        except Exception as exc:
+            last_exc = exc
+            _safe_stop_runtime(rt)
+            time.sleep(3 * ws_try)
+    raise RuntimeError(f"Unable to connect Colab WebSocket after 3 tries: {last_exc}")
+
+
+def _build_bootstrap_code(song_json: Path, duration_s: int) -> str:
+    song_b64 = base64.b64encode(song_json.read_bytes()).decode("ascii")
+    gen_b64 = base64.b64encode(_REMOTE_GEN_SCRIPT.encode("utf-8")).decode("ascii")
+    worker_b64 = base64.b64encode(_REMOTE_WORKER.encode("utf-8")).decode("ascii")
+    return f"""
+import base64, os, subprocess, sys, time
+from pathlib import Path
+
+work = Path("/content/bhajan_remote")
+work.mkdir(parents=True, exist_ok=True)
+(work / "song.json").write_bytes(base64.b64decode({song_b64!r}))
+(work / "generate.py").write_bytes(base64.b64decode({gen_b64!r}))
+(work / "worker.py").write_bytes(base64.b64decode({worker_b64!r}))
+(work / "DONE").unlink(missing_ok=True)
+(work / "ERROR.txt").unlink(missing_ok=True)
+log_path = work / "worker.log"
+log_path.write_text("", encoding="utf-8")
+
+env = os.environ.copy()
+env["SONG_DURATION"] = {str(duration_s)!r}
+env["PYTHONUNBUFFERED"] = "1"
+log_fh = open(log_path, "a", encoding="utf-8", buffering=1)
+proc = subprocess.Popen(
+    [sys.executable, "-u", str(work / "worker.py")],
+    stdout=log_fh,
+    stderr=subprocess.STDOUT,
+    env=env,
+    start_new_session=True,
+)
+print(f"[colab-bootstrap] Launched detached worker PID={{proc.pid}}", flush=True)
+
+offset = 0
+last_beat = time.monotonic()
+while True:
+    data = log_path.read_text(encoding="utf-8", errors="ignore")
+    if len(data) > offset:
+        chunk = data[offset:]
+        offset = len(data)
+        for line in chunk.splitlines():
+            if line.strip():
+                print(line, flush=True)
+        last_beat = time.monotonic()
+    elif time.monotonic() - last_beat >= 20:
+        print(f"[colab-heartbeat] worker PID={{proc.pid}} active...", flush=True)
+        last_beat = time.monotonic()
+
+    if (work / "ERROR.txt").exists():
+        raise RuntimeError((work / "ERROR.txt").read_text(encoding="utf-8", errors="ignore")[-2000:])
+    if (work / "DONE").exists():
+        break
+    rc = proc.poll()
+    if rc is not None and rc != 0 and not (work / "DONE").exists():
+        err_tail = (work / "ERROR.txt").read_text(encoding="utf-8", errors="ignore") if (work / "ERROR.txt").exists() else log_path.read_text(encoding="utf-8", errors="ignore")[-1500:]
+        raise RuntimeError(f"Worker exited with code {{rc}}:\\n{{err_tail}}")
+    time.sleep(2)
+"""
 
 
 def generate_audio_via_colab(
@@ -260,9 +449,13 @@ def generate_audio_via_colab(
     *,
     force_deity: str = "",
     duration_s: int = 152,
-    max_attempts: int = 5,
+    max_attempts: int = 4,
 ) -> tuple[Path, Path]:
     """Generate missing `song.wav` + `whisper_raw.json` via remote Google Colab T4 session."""
+    from colab_cli.commands.session import Accelerator, Shape, Variant, assign_runtime
+    from colab_cli.contents import ContentsClient
+    from colab_cli.state import SessionState
+
     work_dir.mkdir(parents=True, exist_ok=True)
     wav_path = work_dir / "song.wav"
     whisper_path = work_dir / "whisper_raw.json"
@@ -271,54 +464,113 @@ def generate_audio_via_colab(
         return wav_path, whisper_path
 
     from bhajan_modern_pipeline import generate_groq_modern_song_pack
+
     generate_groq_modern_song_pack(work_dir, force_deity=force_deity)
     song_json = work_dir / "song.json"
+    bootstrap_code = _build_bootstrap_code(song_json, duration_s)
 
-    # Always reclaim orphaned sessions left by crashed/cancelled previous runs first
+    state = _init_colab_state()
     _cleanup_all_remote_sessions()
 
     for attempt in range(1, max_attempts + 1):
         sess_name = f"bhajan-{uuid.uuid4().hex[:8]}"
+        endpoint = ""
+        runtime = None
         try:
             print(f"[colab-remote] Attempt {attempt}/{max_attempts}: allocating Colab T4 GPU session '{sess_name}'...", flush=True)
-            _colab_cmd(["new", "-s", sess_name, "--gpu", "T4"])
-            _colab_cmd(["exec", "-s", sess_name, "--timeout", "120"], input_text="import os; os.makedirs('/content/bhajan_remote', exist_ok=True)")
-            _colab_cmd(["upload", "-s", sess_name, str(song_json), "/content/bhajan_remote/song.json"])
-            gen_script = work_dir / "_colab_gen.py"
-            gen_script.write_text(_REMOTE_GEN_SCRIPT, encoding="utf-8")
-            _colab_cmd(["upload", "-s", sess_name, str(gen_script), "/content/bhajan_remote/generate.py"])
-            gen_script.unlink(missing_ok=True)
-            worker_script = work_dir / "_colab_worker.py"
-            worker_script.write_text(_REMOTE_WORKER, encoding="utf-8")
-            _colab_cmd(["upload", "-s", sess_name, str(worker_script), "/content/bhajan_remote/worker.py"])
-            worker_script.unlink(missing_ok=True)
+            res = assign_runtime(
+                state.client,
+                variant=Variant.GPU,
+                accelerator=Accelerator.T4,
+                shape=Shape.STANDARD,
+            )
+            proxy_info = getattr(res, "runtime_proxy_info", None)
+            token = proxy_info.token if proxy_info else getattr(res, "runtime_proxy_token", "")
+            url = proxy_info.url if proxy_info else ""
+            endpoint = res.endpoint
+            sess_state = SessionState(
+                name=sess_name,
+                token=token,
+                url=url,
+                endpoint=endpoint,
+                token_expires_at=proxy_info.expires_at() if proxy_info else None,
+                variant=Variant.GPU.value,
+                accelerator=Accelerator.T4.value,
+                machine_shape=Shape.STANDARD.name,
+            )
+            state.store.add(sess_state)
 
-            run_code = f"import os, runpy; os.environ['SONG_DURATION']='{duration_s}'; runpy.run_path('/content/bhajan_remote/worker.py')"
-            _colab_cmd(["exec", "-s", sess_name, "--timeout", "0"], input_text=run_code, stream=True)
+            print(f"[colab-remote] Assigned T4 endpoint {endpoint}. Connecting kernel WebSocket once...", flush=True)
+            runtime = _connect_runtime_with_retry(url, token)
 
-            _colab_cmd(["download", "-s", sess_name, "/content/bhajan_remote/song.wav", str(wav_path)])
-            _colab_cmd(["download", "-s", sess_name, "/content/bhajan_remote/whisper_raw.json", str(whisper_path)])
+            launched = False
+            printed_len = 0
+            ws_error: Exception | None = None
+
+            def _hook(out):
+                nonlocal launched, printed_len
+                otype = out.get("output_type")
+                if otype == "stream":
+                    txt = out.get("text", "")
+                    for ln in txt.splitlines():
+                        if ln.strip():
+                            print(ln, flush=True)
+                        if "[colab-bootstrap] Launched detached worker PID=" in ln:
+                            launched = True
+                    printed_len += len(txt)
+                elif otype == "error":
+                    tb = "\n".join(out.get("traceback") or [])
+                    print(f"[colab-remote] Remote kernel error: {out.get('ename')}: {out.get('evalue')}\n{tb}", flush=True)
+
+            deadline_ts = time.monotonic() + 1440  # 24 minutes max per attempt
+            try:
+                outputs = runtime.execute_code(bootstrap_code, output_hook=_hook, timeout=None)
+                if any(o.get("output_type") == "error" for o in outputs):
+                    errs = [o for o in outputs if o.get("output_type") == "error"]
+                    raise RuntimeError(f"Remote execution error: {errs[0].get('evalue')}")
+            except Exception as exc:
+                ws_error = exc
+                print(f"[colab-remote] WebSocket interrupted ({exc}); launched={launched}", flush=True)
+
+            if ws_error is not None:
+                if not launched:
+                    raise ws_error
+                _safe_stop_runtime(runtime)
+                runtime = None
+                print("[colab-remote] Switching cleanly to HTTPS ContentsClient monitor (remote worker still running)...", flush=True)
+                _poll_until_done_via_https(state, endpoint, sess_state, work_dir, printed_len, deadline_ts)
+
+            sess_state = _refresh_proxy_session(state, endpoint, sess_state)
+            contents = ContentsClient(sess_state)
+            if not _download_remote_file(contents, "song.wav", wav_path):
+                raise RuntimeError("Failed to download song.wav from Colab")
+            if not _download_remote_file(contents, "whisper_raw.json", whisper_path):
+                raise RuntimeError("Failed to download whisper_raw.json from Colab")
+
             if wav_path.exists() and wav_path.stat().st_size >= 200_000 and whisper_path.exists():
-                print(f"[colab-remote] Audio + Whisper generated cleanly -> {wav_path.name} ({wav_path.stat().st_size // 1024} KB)")
+                print(f"[colab-remote] Audio + Whisper generated cleanly -> {wav_path.name} ({wav_path.stat().st_size // 1024} KB)", flush=True)
                 return wav_path, whisper_path
             raise RuntimeError("Colab download missing valid song.wav / whisper_raw.json")
         except Exception as exc:
             err_l = str(exc).lower()
-            wait_s = min(240, 30 * (2 ** (attempt - 1)))
+            wait_s = min(180, 25 * (2 ** (attempt - 1)))
             print(f"[colab-remote] Warning on attempt {attempt}: {exc}", flush=True)
-            if "too many" in err_l or "precondition" in err_l or "session" in err_l:
-                print("[colab-remote] Too many/stale sessions detected; force-cleaning all active Colab assignments...", flush=True)
-                if _cleanup_all_remote_sessions() > 0:
-                    wait_s = 6
+            _safe_stop_runtime(runtime)
+            runtime = None
+            stopped_n = _cleanup_all_remote_sessions()
+            if stopped_n > 0 and ("too many" in err_l or "precondition" in err_l):
+                wait_s = 6
             if attempt < max_attempts:
                 print(f"[colab-remote] Waiting {wait_s}s before retrying Colab session...", flush=True)
                 time.sleep(wait_s)
         finally:
-            try:
-                _colab_cmd(["stop", "-s", sess_name], check=False)
-                _cleanup_all_remote_sessions()
-            except Exception:
-                pass
+            _safe_stop_runtime(runtime)
+            if endpoint:
+                try:
+                    state.client.unassign(endpoint)
+                except Exception:
+                    pass
+            _cleanup_all_remote_sessions()
 
     raise RuntimeError(f"Colab remote generation failed after {max_attempts} attempts.")
 
