@@ -2,6 +2,15 @@ name: Flow Smoke Test (Endless Tape)
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Test mode: geo_only (zero cookies, checks Google & GeoIP) or full_flow (requires IN)"
+        default: "geo_only"
+        required: true
+        type: choice
+        options:
+          - geo_only
+          - full_flow
 
 jobs:
   smoke-flow:
@@ -14,32 +23,94 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install gflow-cli, Chrome & WireGuard
+      - name: Install WireGuard
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb wireguard resolvconf >/dev/null || sudo apt-get install -y -qq xvfb wireguard openresolv >/dev/null
+          sudo apt-get install -y -qq wireguard resolvconf >/dev/null || sudo apt-get install -y -qq wireguard openresolv >/dev/null
+
+      - name: Install gflow-cli & Chrome (full_flow only)
+        if: inputs.mode == 'full_flow'
+        run: |
+          sudo apt-get install -y -qq xvfb >/dev/null
           wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
           sudo apt-get install -y -qq ./google-chrome-stable_current_amd64.deb >/dev/null || true
           rm -f google-chrome-stable_current_amd64.deb
           pip install --no-cache-dir -q gflow-cli>=0.120.0 playwright>=1.48.0
           playwright install chromium --with-deps >/dev/null || playwright install chromium
 
-      - name: Connect Indian VPN (WireGuard) & verify country=IN
+      - name: Connect WireGuard VPN & check Google/GeoIP country (zero cookies)
+        id: vpn
         env:
           INDIA_WG_CONF: ${{ secrets.INDIA_WG_CONF }}
+          TEST_MODE: ${{ inputs.mode }}
         run: |
           if [ -z "$INDIA_WG_CONF" ]; then echo "::error::INDIA_WG_CONF secret is empty"; exit 1; fi
           echo "Before VPN: $(curl -sS https://ipinfo.io/country) / $(curl -sS https://ipinfo.io/city)"
           umask 077
           printf '%s\n' "$INDIA_WG_CONF" | tr -d '\r' | sudo tee /etc/wireguard/wg0.conf >/dev/null
           sudo wg-quick up wg0
-          INFO_JSON=$(curl -sS https://ipinfo.io/json)
-          echo "After VPN: $INFO_JSON"
-          COUNTRY=$(python -c "import json,sys; print(json.loads(sys.argv[1]).get('country',''))" "$INFO_JSON")
-          echo "VPN_COUNTRY=$COUNTRY"
-          if [ "$COUNTRY" != "IN" ]; then echo "::error::Expected country=IN, got '$COUNTRY'"; exit 1; fi
+          python - <<'PY'
+          import json, re, urllib.request, urllib.error
 
-      - name: Restore & hydrate gflow-session
+          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+          def fetch(url):
+              req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"})
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as r:
+                      return r.status, r.geturl(), r.read().decode("utf-8", errors="replace")
+              except urllib.error.HTTPError as e:
+                  return e.code, e.geturl(), e.read().decode("utf-8", errors="replace")
+              except Exception as e:
+                  return f"ERR:{e}", url, ""
+
+          for label, url in [
+              ("ipinfo.io", "https://ipinfo.io/json"),
+              ("ip-api.com", "http://ip-api.com/json/?fields=status,country,countryCode,regionName,city,isp,org,as,query"),
+              ("country.is", "https://api.country.is/"),
+          ]:
+              st, _, body = fetch(url)
+              print(f"=== {label} (status={st}) ===")
+              print(body.strip()[:400])
+
+          st, _, body = fetch("https://www.cloudflare.com/cdn-cgi/trace")
+          print(f"=== cloudflare trace (status={st}) ===")
+          for line in body.splitlines():
+              if line.startswith(("ip=", "loc=", "colo=")):
+                  print(" ", line)
+
+          st, final_url, body = fetch("https://www.youtube.com/")
+          yt_gl = re.findall(r'"countryCode"\s*:\s*"([A-Z]{2})"', body)
+          print(f"=== youtube.com (status={st}, final={final_url}) ===")
+          print("  countryCode:", yt_gl[:3])
+
+          st, final_url, body = fetch("https://play.google.com/store/games")
+          curr = re.findall(r'\b(INR|EUR|USD|GBP)\b', body)
+          gl_m = re.findall(r'gl=([A-Z]{2})', body)
+          print(f"=== play.google.com (status={st}, final={final_url}) ===")
+          print("  currencies_sample:", list(dict.fromkeys(curr))[:5], "gl_hints:", list(dict.fromkeys(gl_m))[:5])
+
+          st, final_url, body = fetch("https://www.google.com/")
+          footer = re.findall(r'class="uU7dJb"[^>]*>([^<]+)<', body)
+          print(f"=== google.com (status={st}, final={final_url}) ===")
+          print("  footer_country:", footer[:3])
+
+          st, final_url, body = fetch("https://labs.google/fx/tools/flow")
+          title = re.findall(r'<title[^>]*>(.*?)</title>', body, re.S | re.I)
+          print(f"=== labs.google/fx/tools/flow unauth (status={st}, final={final_url}) ===")
+          print("  title:", [t.strip()[:80] for t in title[:2]])
+          print("  blocked_keywords:", [k for k in ("not available in your country", "unsupported", "access denied", "captcha", "unusual traffic") if k in body.lower()])
+          PY
+
+          if [ "$TEST_MODE" = "full_flow" ]; then
+            INFO_JSON=$(curl -sS https://ipinfo.io/json)
+            COUNTRY=$(python -c "import json,sys; print(json.loads(sys.argv[1]).get('country',''))" "$INFO_JSON")
+            echo "VPN_COUNTRY=$COUNTRY"
+            if [ "$COUNTRY" != "IN" ]; then echo "::error::Refusing full_flow because country='$COUNTRY' != 'IN'"; exit 1; fi
+          fi
+
+      - name: Restore & hydrate gflow-session (full_flow only)
+        if: inputs.mode == 'full_flow'
         env:
           GH_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN || secrets.GITHUB_TOKEN }}
           GFLOW_ENC_KEY: ${{ secrets.GFLOW_ENC_KEY }}
@@ -54,7 +125,8 @@ jobs:
           gflow auth status --profile mahilangharsh4 || true
           GFLOW_CLI_WIRE_READS=1 gflow credits list --json || true
 
-      - name: Test 0-credit nano2 image generation via Google Flow
+      - name: Test 0-credit nano2 image generation via Google Flow (full_flow only)
+        if: inputs.mode == 'full_flow'
         run: |
           xvfb-run -a gflow image t2i "serene golden lotus on calm temple water at dawn, 16:9 landscape" \
             --profile mahilangharsh4 --model nano2 --aspect 16:9 --out-file /tmp/smoke_endless.png --json
