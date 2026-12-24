@@ -14,15 +14,30 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install gflow-cli & Chrome
+      - name: Install gflow-cli, Chrome & WireGuard
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb >/dev/null
+          sudo apt-get install -y -qq xvfb wireguard resolvconf >/dev/null || sudo apt-get install -y -qq xvfb wireguard openresolv >/dev/null
           wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
           sudo apt-get install -y -qq ./google-chrome-stable_current_amd64.deb >/dev/null || true
           rm -f google-chrome-stable_current_amd64.deb
           pip install --no-cache-dir -q gflow-cli>=0.120.0 playwright>=1.48.0
           playwright install chromium --with-deps >/dev/null || playwright install chromium
+
+      - name: Connect Indian VPN (WireGuard) & verify country=IN
+        env:
+          INDIA_WG_CONF: ${{ secrets.INDIA_WG_CONF }}
+        run: |
+          if [ -z "$INDIA_WG_CONF" ]; then echo "::error::INDIA_WG_CONF secret is empty"; exit 1; fi
+          echo "Before VPN: $(curl -sS https://ipinfo.io/country) / $(curl -sS https://ipinfo.io/city)"
+          umask 077
+          printf '%s\n' "$INDIA_WG_CONF" | tr -d '\r' | sudo tee /etc/wireguard/wg0.conf >/dev/null
+          sudo wg-quick up wg0
+          INFO_JSON=$(curl -sS https://ipinfo.io/json)
+          echo "After VPN: $INFO_JSON"
+          COUNTRY=$(python -c "import json,sys; print(json.loads(sys.argv[1]).get('country',''))" "$INFO_JSON")
+          echo "VPN_COUNTRY=$COUNTRY"
+          if [ "$COUNTRY" != "IN" ]; then echo "::error::Expected country=IN, got '$COUNTRY'"; exit 1; fi
 
       - name: Restore & hydrate gflow-session
         env:
@@ -44,3 +59,9 @@ jobs:
           xvfb-run -a gflow image t2i "serene golden lotus on calm temple water at dawn, 16:9 landscape" \
             --profile mahilangharsh4 --model nano2 --aspect 16:9 --out-file /tmp/smoke_endless.png --json
           ls -lh /tmp/smoke_endless.png
+
+      - name: Disconnect WireGuard VPN
+        if: always()
+        run: |
+          sudo wg-quick down wg0 2>/dev/null || true
+          sudo rm -f /etc/wireguard/wg0.conf || true
