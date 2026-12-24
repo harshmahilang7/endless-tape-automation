@@ -1096,6 +1096,8 @@ def main() -> None:
             if res.returncode == 0 and s8_out.exists():
                 upload_state["stream_8h"] = json.loads(s8_out.read_text(encoding="utf-8"))
                 upload_state_path.write_text(json.dumps(upload_state, indent=2), encoding="utf-8")
+            else:
+                print(f"[pipeline] WARNING: 8H Stream upload did not complete (rc={res.returncode}): {(res.stderr or '')[-240:]}", flush=True)
 
         if out_reel.exists() and not (upload_state.get("reel") or {}).get("video_id"):
             sr_out = work_dir / "up_reel.json"
@@ -1121,6 +1123,8 @@ def main() -> None:
             if res.returncode == 0 and sr_out.exists():
                 upload_state["reel"] = json.loads(sr_out.read_text(encoding="utf-8"))
                 upload_state_path.write_text(json.dumps(upload_state, indent=2), encoding="utf-8")
+            else:
+                print(f"[pipeline] WARNING: Promo Reel upload did not complete (rc={res.returncode}): {(res.stderr or '')[-240:]}", flush=True)
 
     ab1_d = json.loads((work_dir / "ab_variants.json").read_text(encoding="utf-8")) if (work_dir / "ab_variants.json").exists() else {}
     ab8_d = json.loads((work_dir / "ab_variants_8h.json").read_text(encoding="utf-8")) if (work_dir / "ab_variants_8h.json").exists() else {}

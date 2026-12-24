@@ -14,12 +14,15 @@ from __future__ import annotations
 
 import argparse
 import base64
+import gc
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
 import uuid
+import wave
 from pathlib import Path
 
 os.environ.setdefault("REQUEST_TIMEOUT", "45")
@@ -184,7 +187,7 @@ if not wav_out.exists() or wav_out.stat().st_size < 200_000:
 
 
 _REMOTE_WORKER = r"""
-import gc, json, os, subprocess, sys, traceback
+import gc, json, os, shutil, subprocess, sys, traceback, wave
 from pathlib import Path
 
 WORK = Path("/content/bhajan_remote")
@@ -214,11 +217,82 @@ def _sh(cmd, cwd=None):
     if rc != 0:
         raise RuntimeError(f"Command failed (exit {rc}): {cmd}")
 
+def _load_audio_16k_f32(wav_path: Path):
+    import numpy as np
+
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if ffmpeg_bin:
+        proc = subprocess.run(
+            [
+                ffmpeg_bin,
+                "-v", "error",
+                "-nostdin",
+                "-i", str(wav_path),
+                "-ar", "16000",
+                "-ac", "1",
+                "-f", "f32le",
+                "pipe:1",
+            ],
+            capture_output=True,
+        )
+        if proc.returncode == 0 and len(proc.stdout) >= 4:
+            arr = np.frombuffer(proc.stdout, dtype=np.float32).copy()
+            return np.clip(arr, -1.0, 1.0)
+        err_msg = proc.stderr.decode("utf-8", "ignore")[:200]
+        print(f"[colab-worker] ffmpeg decode fallback ({err_msg})", flush=True)
+
+    with wave.open(str(wav_path), "rb") as wf:
+        ch = wf.getnchannels()
+        sw = wf.getsampwidth()
+        sr = wf.getframerate()
+        raw = wf.readframes(wf.getnframes())
+    if sw == 2:
+        arr = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    elif sw == 4:
+        arr = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+    else:
+        raise RuntimeError(f"Unsupported WAV sample width: {sw}")
+    if ch > 1:
+        arr = arr.reshape(-1, ch).mean(axis=1)
+    if sr != 16000 and len(arr) > 1:
+        x_old = np.linspace(0.0, 1.0, len(arr), dtype=np.float64)
+        n_new = max(1, int(round(len(arr) * (16000.0 / sr))))
+        x_new = np.linspace(0.0, 1.0, n_new, dtype=np.float64)
+        arr = np.interp(x_new, x_old, arr).astype(np.float32)
+    return np.clip(arr.astype(np.float32, copy=False), -1.0, 1.0)
+
+_WHISPER_SYNC_HELPER = '''import gc, json, sys, numpy as np
+from pathlib import Path
+from faster_whisper import WhisperModel
+
+dev = sys.argv[1] if len(sys.argv) > 1 else "cpu"
+ctype = "float16" if dev == "cuda" else "int8"
+work = Path("/content/bhajan_remote")
+audio_np = np.load(str(work / "audio_16k.npy"))
+wm = WhisperModel("small", device=dev, compute_type=ctype)
+segs, _ = wm.transcribe(audio_np, word_timestamps=True, language="hi")
+out = [
+    {
+        "start": round(float(s.start), 2),
+        "end": round(float(s.end), 2),
+        "text": s.text.strip(),
+        "words": [
+            {"start": round(float(w.start), 2), "end": round(float(w.end), 2), "word": w.word.strip()}
+            for w in (s.words or [])
+        ],
+    }
+    for s in segs
+]
+(work / "whisper_raw.json").write_text(json.dumps({"segments": out}, ensure_ascii=False, indent=2), encoding="utf-8")
+del wm
+gc.collect()
+'''
+
 try:
     if not Path("/content/ACE-Step-1.5").exists():
         _sh("git clone --depth 1 https://github.com/ACE-Music/ACE-Step-1.5.git /content/ACE-Step-1.5")
 
-    _sh("pip install -q uv hf_xet huggingface_hub faster-whisper")
+    _sh("pip install -q uv hf_xet huggingface_hub numpy faster-whisper")
 
     from huggingface_hub import snapshot_download
     lora_dir = Path("/content/ACE-Step-1.5/ragalora")
@@ -233,42 +307,28 @@ try:
 
     whisper_out = WORK / "whisper_raw.json"
     if not whisper_out.exists():
-        print("[colab-worker] Running Faster-Whisper word sync on song.wav...", flush=True)
-        from faster_whisper import WhisperModel
-        try:
-            wm = WhisperModel("small", device="cuda", compute_type="float16")
-            segs, _ = wm.transcribe(str(wav_out), word_timestamps=True, language="hi")
-            out = [
-                {
-                    "start": round(float(s.start), 2),
-                    "end": round(float(s.end), 2),
-                    "text": s.text.strip(),
-                    "words": [
-                        {"start": round(float(w.start), 2), "end": round(float(w.end), 2), "word": w.word.strip()}
-                        for w in (s.words or [])
-                    ],
-                }
-                for s in segs
-            ]
-        except Exception as gpu_w_exc:
-            print(f"[colab-worker] Whisper CUDA fallback to CPU ({gpu_w_exc})", flush=True)
-            wm = WhisperModel("small", device="cpu", compute_type="int8")
-            segs, _ = wm.transcribe(str(wav_out), word_timestamps=True, language="hi")
-            out = [
-                {
-                    "start": round(float(s.start), 2),
-                    "end": round(float(s.end), 2),
-                    "text": s.text.strip(),
-                    "words": [
-                        {"start": round(float(w.start), 2), "end": round(float(w.end), 2), "word": w.word.strip()}
-                        for w in (s.words or [])
-                    ],
-                }
-                for s in segs
-            ]
-        whisper_out.write_text(json.dumps({"segments": out}, ensure_ascii=False, indent=2), encoding="utf-8")
-        del wm
+        import numpy as np
+        print("[colab-worker] Decoding song.wav to 16kHz float32 PCM (avoids PyAV metadata_errors bug)...", flush=True)
+        audio_np = _load_audio_16k_f32(wav_out)
+        npy_path = WORK / "audio_16k.npy"
+        np.save(str(npy_path), audio_np)
+        sync_script = WORK / "whisper_sync.py"
+        sync_script.write_text(_WHISPER_SYNC_HELPER, encoding="utf-8")
+        for dev in ("cuda", "cpu"):
+            print(f"[colab-worker] Running Faster-Whisper word sync on {dev.upper()} ({len(audio_np) / 16000:.1f}s)...", flush=True)
+            w_proc = subprocess.run([sys.executable, "-u", str(sync_script), dev], capture_output=True, text=True)
+            if w_proc.stdout.strip():
+                print(w_proc.stdout.strip()[-1000:], flush=True)
+            if w_proc.returncode == 0 and whisper_out.exists():
+                break
+            err_tail = (w_proc.stderr or w_proc.stdout or f"exit {w_proc.returncode}").strip()[-400:]
+            print(f"[colab-worker] Whisper ({dev}) warning ({err_tail})", flush=True)
+        npy_path.unlink(missing_ok=True)
+        sync_script.unlink(missing_ok=True)
+        if not whisper_out.exists():
+            raise RuntimeError("Faster-Whisper failed on both CUDA and CPU backends")
         gc.collect()
+        print(f"[colab-worker] Whisper word sync complete -> {whisper_out} ({whisper_out.stat().st_size // 1024} KB)", flush=True)
 
     DONE_FILE.write_text("COLAB_STAGE_DONE\n", encoding="utf-8")
     print("COLAB_STAGE_DONE", flush=True)
@@ -335,14 +395,14 @@ def _refresh_proxy_session(state, endpoint: str, fallback_session):
             if getattr(a, "endpoint", "") == endpoint and getattr(a, "runtime_proxy_info", None):
                 info = a.runtime_proxy_info
                 return SessionState(
-                    name=fallback_session.name,
+                    name=fallback_session.name if fallback_session is not None else "salvage",
                     token=info.token,
                     url=info.url,
                     endpoint=endpoint,
                     token_expires_at=info.expires_at(),
-                    variant=fallback_session.variant,
-                    accelerator=fallback_session.accelerator,
-                    machine_shape=fallback_session.machine_shape,
+                    variant=fallback_session.variant if fallback_session is not None else "GPU",
+                    accelerator=fallback_session.accelerator if fallback_session is not None else "T4",
+                    machine_shape=fallback_session.machine_shape if fallback_session is not None else "STANDARD",
                 )
     except Exception:
         pass
@@ -489,6 +549,59 @@ while True:
 """
 
 
+def _decode_wav_16k_f32_local(wav_path: Path):
+    import numpy as np
+
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if ffmpeg_bin:
+        proc = subprocess.run(
+            [ffmpeg_bin, "-v", "error", "-nostdin", "-i", str(wav_path), "-ar", "16000", "-ac", "1", "-f", "f32le", "pipe:1"],
+            capture_output=True,
+        )
+        if proc.returncode == 0 and len(proc.stdout) >= 4:
+            return np.clip(np.frombuffer(proc.stdout, dtype=np.float32).copy(), -1.0, 1.0)
+    with wave.open(str(wav_path), "rb") as wf:
+        ch, sw, sr = wf.getnchannels(), wf.getsampwidth(), wf.getframerate()
+        raw = wf.readframes(wf.getnframes())
+    if sw == 2:
+        arr = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    elif sw == 4:
+        arr = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+    else:
+        raise RuntimeError(f"Unsupported local WAV sample width: {sw}")
+    if ch > 1:
+        arr = arr.reshape(-1, ch).mean(axis=1)
+    if sr != 16000 and len(arr) > 1:
+        x_old = np.linspace(0.0, 1.0, len(arr), dtype=np.float64)
+        n_new = max(1, int(round(len(arr) * (16000.0 / sr))))
+        arr = np.interp(np.linspace(0.0, 1.0, n_new, dtype=np.float64), x_old, arr).astype(np.float32)
+    return np.clip(arr.astype(np.float32, copy=False), -1.0, 1.0)
+
+
+def _run_local_whisper_cpu(wav_path: Path, whisper_path: Path) -> None:
+    from faster_whisper import WhisperModel
+
+    print(f"[colab-remote] Running local Ubuntu CPU Faster-Whisper salvage on {wav_path.name}...", flush=True)
+    audio_np = _decode_wav_16k_f32_local(wav_path)
+    wm = WhisperModel("small", device="cpu", compute_type="int8")
+    segs, _ = wm.transcribe(audio_np, word_timestamps=True, language="hi")
+    out = [
+        {
+            "start": round(float(s.start), 2),
+            "end": round(float(s.end), 2),
+            "text": s.text.strip(),
+            "words": [
+                {"start": round(float(w.start), 2), "end": round(float(w.end), 2), "word": w.word.strip()}
+                for w in (s.words or [])
+            ],
+        }
+        for s in segs
+    ]
+    whisper_path.write_text(json.dumps({"segments": out}, ensure_ascii=False, indent=2), encoding="utf-8")
+    del wm
+    gc.collect()
+
+
 def generate_audio_via_colab(
     work_dir: Path,
     *,
@@ -595,14 +708,33 @@ def generate_audio_via_colab(
             contents = ContentsClient(sess_state)
             if not _download_remote_file(contents, "song.wav", wav_path):
                 raise RuntimeError("Failed to download song.wav from Colab")
-            if not _download_remote_file(contents, "whisper_raw.json", whisper_path):
-                raise RuntimeError("Failed to download whisper_raw.json from Colab")
+            if not _download_remote_file(contents, "whisper_raw.json", whisper_path) or not whisper_path.exists():
+                if wav_path.exists() and wav_path.stat().st_size >= 200_000:
+                    _run_local_whisper_cpu(wav_path, whisper_path)
+                else:
+                    raise RuntimeError("Failed to download whisper_raw.json from Colab")
 
             if wav_path.exists() and wav_path.stat().st_size >= 200_000 and whisper_path.exists():
                 print(f"[colab-remote] Audio + Whisper generated cleanly -> {wav_path.name} ({wav_path.stat().st_size // 1024} KB)", flush=True)
                 return wav_path, whisper_path
             raise RuntimeError("Colab download missing valid song.wav / whisper_raw.json")
         except Exception as exc:
+            # Never waste an expensive generated song.wav if a late remote post-step (like Whisper) errored.
+            if endpoint and (not wav_path.exists() or wav_path.stat().st_size < 200_000):
+                try:
+                    salvage_sess = _refresh_proxy_session(state, endpoint, locals().get("sess_state"))
+                    if salvage_sess is not None:
+                        salvage_contents = ContentsClient(salvage_sess)
+                        if _download_remote_file(salvage_contents, "song.wav", wav_path) and wav_path.exists() and wav_path.stat().st_size >= 200_000:
+                            print(f"[colab-remote] Salvaged generated {wav_path.name} ({wav_path.stat().st_size // 1024} KB) before runtime cleanup!", flush=True)
+                            _download_remote_file(salvage_contents, "whisper_raw.json", whisper_path)
+                            if not whisper_path.exists():
+                                _run_local_whisper_cpu(wav_path, whisper_path)
+                            if whisper_path.exists():
+                                return wav_path, whisper_path
+                except Exception as salv_exc:
+                    print(f"[colab-remote] Salvage check skipped ({salv_exc})", flush=True)
+
             err_l = str(exc).lower()
             wait_s = min(180, 25 * (2 ** (attempt - 1)))
             print(f"[colab-remote] Warning on attempt {attempt}: {exc}", flush=True)
