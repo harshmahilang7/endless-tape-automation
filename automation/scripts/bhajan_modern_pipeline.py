@@ -1390,7 +1390,7 @@ def main() -> None:
                     "--thumbnail", ab1["thumbnails"][0],
                     "--playlists", single_pls,
                     "--out-json", str(s_out),
-                    "--privacy", "private", "--delay-hours", "48",
+                    "--privacy", "public",
                 ],
                 label="upload Single 2K",
                 max_attempts=4,
@@ -1441,8 +1441,9 @@ def main() -> None:
             if "#shorts" not in reel_title.lower():
                 reel_title = f"{reel_title[:90].strip()} #Shorts"
             reel_desc = (
-                f"▶ Tap Related Video on this Short to watch the Full 2K Bhajan & 8-Hour Temple Stream.\n\n"
-                f"{song_meta.get('title', deity_name)} — Original Endless Tape Devotional Composition.\n\n"
+                f"WATCH FULL 2K SONG ▶ {single_url}\n"
+                f"8-Hour Bhakti Stream ▶ {(upload_state.get('stream_8h') or {}).get('url', '')}\n\n"
+                f"Also linked in Related Video on this Short!\n\n"
                 f"#Shorts #{song_meta.get('deity', 'Bhakti').replace(' ', '')} #EndlessTape #Bhakti #2KBhajan"
             )
             res = _run_with_backoff(
