@@ -30,7 +30,9 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 
 _REMOTE_GEN_SCRIPT = r"""
-import gc, glob, json, os, shutil, sys, time
+import os
+os.environ["MPLBACKEND"] = "Agg"
+import gc, glob, json, shutil, sys, time
 from pathlib import Path
 
 WORK = Path("/content/bhajan_remote")
@@ -407,6 +409,7 @@ log_path.write_text("", encoding="utf-8")
 env = os.environ.copy()
 env["SONG_DURATION"] = {str(duration_s)!r}
 env["PYTHONUNBUFFERED"] = "1"
+env["MPLBACKEND"] = "Agg"
 log_fh = open(log_path, "a", encoding="utf-8", buffering=1)
 proc = subprocess.Popen(
     [sys.executable, "-u", str(work / "worker.py")],
@@ -523,11 +526,17 @@ def generate_audio_via_colab(
                     print(f"[colab-remote] Remote kernel error: {out.get('ename')}: {out.get('evalue')}\n{tb}", flush=True)
 
             deadline_ts = time.monotonic() + 1440  # 24 minutes max per attempt
+
+            class _RemoteWorkerError(RuntimeError):
+                pass
+
             try:
                 outputs = runtime.execute_code(bootstrap_code, output_hook=_hook, timeout=None)
                 if any(o.get("output_type") == "error" for o in outputs):
                     errs = [o for o in outputs if o.get("output_type") == "error"]
-                    raise RuntimeError(f"Remote execution error: {errs[0].get('evalue')}")
+                    raise _RemoteWorkerError(f"Remote execution error: {errs[0].get('evalue')}")
+            except _RemoteWorkerError:
+                raise
             except Exception as exc:
                 ws_error = exc
                 print(f"[colab-remote] WebSocket interrupted ({exc}); launched={launched}", flush=True)

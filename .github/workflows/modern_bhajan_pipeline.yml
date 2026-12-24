@@ -108,7 +108,7 @@ jobs:
         run: |
           WDIR="${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}"
           python automation/scripts/gflow_lock.py acquire --bot endless-bhajan --reason "colab-song-gen" --ttl-minutes 25 --wait-minutes 60 || true
-          trap 'python -u automation/scripts/colab_remote_song.py --cleanup-only || true; python automation/scripts/gflow_lock.py release --bot endless-bhajan --cooldown-minutes 2 || true' EXIT
+          trap 'python automation/scripts/gflow_lock.py release --bot endless-bhajan --cooldown-minutes 0 || true; python -u automation/scripts/colab_remote_song.py --cleanup-only || true' EXIT
           python -u automation/scripts/colab_remote_song.py --work-dir "$WDIR" --deity "${{ github.event.inputs.deity }}"
 
       - name: Stage song seed audio if not present in work_dir
