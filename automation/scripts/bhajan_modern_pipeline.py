@@ -17,6 +17,7 @@ import gc
 import html
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -197,11 +198,11 @@ def generate_groq_modern_song_pack(work_dir: Path, force_deity: str = "") -> dic
         "3) `hero_words`: list of 8 short 1-word UPPERCASE punch words (max 10 chars, e.g. 'SHAKTI', 'VEER', 'BHAKTI').\n"
         "4) `scenes`: list of 8 dicts: {'id': 'scene_01'..'scene_08', 'section': str, 'layout': 'left'|'right'|'center', 'hero_word': str, "
         "'want_video': bool (exactly 2 chorus scenes true), 'beat_shake': false, "
-        "'prompt': 'painterly Indian epic 16:9 composition keeping clean uncluttered negative space in upper-left/top sky for readable typography, single unified frame, no split screen, no text, no watermark', "
+        "'prompt': 'painterly Indian epic 16:9 artwork; for scene_01, scene_03, scene_06 ALWAYS depict a LARGE dramatic close-up / waist-up focal hero portrait of the EXACT target deity centered/right filling 60-75% of vertical height with glowing eyes, golden divine aura, and dark open uncluttered space on the upper-left sky for bold thumbnail typography (NEVER tiny distant figures); single unified frame, no split screen, no text, no watermark', "
         "'video_prompt': 'smooth slow camera push-in, drifting embers/mist, smooth 24fps motion, no text (required if want_video is true)'}.\n"
         "5) `title_variants`: 3 high-CTR single-track titles; `title_variants_8h`: 3 distinct 8-hour titles explicitly containing '8 HOURS' / '8 HOUR' / '8 Ghante'.\n"
-        "6) `thumbnail_variants`: 3 dicts {'headline': 1-word UPPERCASE, 'subhead': 3-6 Hinglish words, 'pill': '2K HINGLISH LYRICAL'|...}; "
-        "`thumbnail_variants_8h`: 3 dicts {'headline': 1-word UPPERCASE, 'subhead': '8 Hour ...', 'pill': '8 HOURS • 2K STREAM'|'8 HOURS NON-STOP 2K'|'8 HOURS | 2K ULTRA HD'}.\n"
+        "6) `thumbnail_variants`: 3 viral clickable dicts {'headline': 1-2 punchy UPPERCASE power words e.g. 'SHRI RAM' / 'SHIV SHAKTI' (NEVER generic like 'BHARAT'), 'subhead': emotional 3-5 Hinglish hook words e.g. 'Subah Ki Divya Shanti', 'pill': 'SUNO DIL SE'|'MORNING BHAKTI'|'2K DEVOTIONAL ANTHEM'}; "
+        "`thumbnail_variants_8h`: 3 dicts {'headline': 1-2 UPPERCASE deity words, 'subhead': '8 Hour ...', 'pill': '8 HOURS • NON-STOP'|'8 HOURS • DEEP PEACE'|'8 GHANTE • AKHAND DHUN'}.\n"
         "7) `description` (1500+ chars with hashtags) and `tags` (18 SEO tags)."
     )
     user_prompt = f"Create today's complete devotional anthem for {deity} ({spec['theme']}, {spec['vocal_style']}, {bpm} BPM).{trends_note}"
@@ -262,24 +263,64 @@ def _run_with_backoff(
     return last_res if last_res is not None else subprocess.CompletedProcess(cmd, 1, "", "failed")
 
 
+def _list_flow_profiles(gflow_bin: str) -> list[dict]:
+    """Read authenticated Flow profiles using direct HTTP wire reads (zero Chrome launch)."""
+    env = os.environ.copy()
+    env.setdefault("GFLOW_CLI_WIRE_READS", "1")
+    try:
+        res = subprocess.run([gflow_bin, "credits", "list", "--json"], capture_output=True, text=True, timeout=45, env=env)
+        if res.returncode == 0 and res.stdout:
+            data = json.loads(res.stdout)
+            return list(data.get("profiles") or [])
+    except Exception:
+        pass
+    return []
+
+
 def resolve_flow_profile_and_credits(gflow_bin: str, profile: str) -> tuple[str, int]:
     """Return `(resolved_profile, credits)` with retry backoff; auto-falls back to first signed-in profile."""
-    res = _run_with_backoff([gflow_bin, "credits", "list", "--json"], label="gflow credits", max_attempts=3, base_wait_s=10.0, timeout=45)
-    if res.returncode == 0 and res.stdout:
+    env = os.environ.copy()
+    env.setdefault("GFLOW_CLI_WIRE_READS", "1")
+    last_err = ""
+    for attempt in range(1, 4):
         try:
-            data = json.loads(res.stdout)
-            profs = data.get("profiles") or []
-            for p in profs:
-                if p.get("profile") == profile:
-                    return str(p.get("profile")), int(p.get("credits") or 0)
-            if profs:
-                p0 = profs[0]
-                return str(p0.get("profile") or profile), int(p0.get("credits") or 0)
+            res = subprocess.run([gflow_bin, "credits", "list", "--json"], capture_output=True, text=True, timeout=45, env=env)
+            if res.returncode == 0 and res.stdout:
+                data = json.loads(res.stdout)
+                profs = data.get("profiles") or []
+                for p in profs:
+                    if p.get("profile") == profile:
+                        return str(p.get("profile")), int(p.get("credits") or 0)
+                if profs:
+                    p0 = profs[0]
+                    return str(p0.get("profile") or profile), int(p0.get("credits") or 0)
+            last_err = (res.stderr or "")[-160:]
         except Exception as exc:
-            print(f"[flow] Warning: credit parse failed ({exc}); assuming 0 credits.")
-    else:
-        print(f"[flow] Warning: credit query failed ({res.stderr.strip()[-160:]}); assuming 0 credits.")
+            last_err = str(exc)
+        if attempt < 3:
+            time.sleep(8.0 * attempt)
+    print(f"[flow] Warning: credit query failed ({last_err}); assuming 0 credits.")
     return profile, 0
+
+
+def _ensure_shared_flow_project(gflow_bin: str, profile: str, project_title: str) -> str:
+    """Create ONE shared Flow project per run so scene generations never trigger createProject WAF churn."""
+    try:
+        res = subprocess.run(
+            [gflow_bin, "project", "create", "--name", project_title[:60], "--profile", profile, "--json"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if res.returncode == 0 and res.stdout:
+            data = json.loads(res.stdout)
+            pid = str(data.get("id") or data.get("project_id") or data.get("projectId") or "").strip()
+            if pid:
+                print(f"[flow] Shared Flow project created ({pid}) for '{profile}'", flush=True)
+                return pid
+    except Exception as exc:
+        print(f"[flow] Shared project setup optional warning ({exc})", flush=True)
+    return ""
 
 
 def check_flow_credits(gflow_bin: str, profile: str) -> int:
@@ -524,6 +565,102 @@ def align_whisper_to_hinglish(
     return events
 
 
+_REMBG_SESS = None
+
+
+def _extract_local_foreground_rgba(clean_png: Path, out_fg_png: Path) -> Path | None:
+    """Zero-credit local RGBA foreground cutout (rembg u2net -> OpenCV GrabCut fallback) for 2.5D Z-depth parallax."""
+    global _REMBG_SESS
+    fg_im: Image.Image | None = None
+    try:
+        from rembg import new_session, remove  # type: ignore
+
+        if _REMBG_SESS is None:
+            _REMBG_SESS = new_session("u2net")
+        raw_pil = Image.open(clean_png).convert("RGBA")
+        cut_pil = remove(raw_pil, session=_REMBG_SESS)
+        if cut_pil is not None and cut_pil.mode == "RGBA":
+            fg_im = cut_pil
+    except Exception:
+        fg_im = None
+
+    if fg_im is None:
+        try:
+            from layout_analyzer import compute_scene_maps
+
+            bgr = cv2.imread(str(clean_png))
+            if bgr is not None:
+                h, w = bgr.shape[:2]
+                small_w, small_h = min(480, w), max(120, int(round(min(480, w) * (h / max(1, w)))))
+                sbgr = cv2.resize(bgr, (small_w, small_h), interpolation=cv2.INTER_AREA)
+                fg_occ, _, _, _ = compute_scene_maps(sbgr, None)
+                sal_s = cv2.resize(fg_occ, (small_w, small_h), interpolation=cv2.INTER_LINEAR)
+                gc_mask = np.full((small_h, small_w), cv2.GC_PR_BGD, dtype=np.uint8)
+                gc_mask[sal_s < 0.22] = cv2.GC_BGD
+                gc_mask[sal_s > 0.45] = cv2.GC_PR_FGD
+                gc_mask[sal_s > 0.64] = cv2.GC_FGD
+                if (gc_mask == cv2.GC_FGD).sum() >= 25 and (gc_mask == cv2.GC_BGD).sum() >= 25:
+                    bgd_m = np.zeros((1, 65), np.float64)
+                    fgd_m = np.zeros((1, 65), np.float64)
+                    cv2.grabCut(sbgr, gc_mask, None, bgd_m, fgd_m, 4, cv2.GC_INIT_WITH_MASK)
+                    fg_bin = np.where((gc_mask == cv2.GC_FGD) | (gc_mask == cv2.GC_PR_FGD), 255, 0).astype(np.uint8)
+                    fg_full = cv2.resize(fg_bin, (w, h), interpolation=cv2.INTER_LINEAR)
+                    fg_full = cv2.GaussianBlur(fg_full, (13, 13), 0)
+                    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                    rgba = np.dstack([rgb, fg_full])
+                    fg_im = Image.fromarray(rgba, mode="RGBA")
+        except Exception:
+            fg_im = None
+
+    if fg_im is None:
+        return None
+    arr = np.array(fg_im)
+    alpha = arr[:, :, 3]
+    # Clean stray faint edge dust & feather smoothly so hero text behind deity never shows dark fringes
+    alpha = np.where(alpha < 18, 0, alpha).astype(np.uint8)
+    alpha = cv2.GaussianBlur(alpha, (7, 7), 0)
+    opaque_frac = float((alpha > 24).mean())
+    if not (0.04 <= opaque_frac <= 0.78):
+        return None
+    arr[:, :, 3] = alpha
+    out_fg_png.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(arr, mode="RGBA").save(out_fg_png)
+    remove_gemini_watermark_file(out_fg_png)
+    return out_fg_png
+
+
+def _try_upscale_video_1080p(gflow_bin: str, json_stdout: str, profile: str, project_id: str, clip_mp4: Path) -> None:
+    """Download credit-free 1080p enhanced Veo clip whenever Flow returns a media_id."""
+    try:
+        payload = json.loads(json_stdout)
+        media_id = str(payload.get("media_id") or "").strip()
+        if not media_id:
+            return
+        up_dir = clip_mp4.parent / "_upscale_1080p"
+        up_dir.mkdir(parents=True, exist_ok=True)
+        cmd = [
+            gflow_bin, "video", "upscale", media_id,
+            "--scale", "1080p",
+            "--profile", profile,
+            "--out", str(up_dir),
+            "--json",
+        ]
+        if project_id:
+            cmd.extend(["--project", project_id])
+        time.sleep(random.uniform(5.0, 9.0))
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
+        if res.returncode == 0 and res.stdout:
+            up_data = json.loads(res.stdout)
+            up_path = Path(str(up_data.get("path") or ""))
+            if up_path.exists() and up_path.stat().st_size >= 150_000:
+                import shutil
+
+                shutil.move(str(up_path), str(clip_mp4))
+                print(f"[veo-1080p] Upscaled {clip_mp4.name} -> crisp 1080p ({clip_mp4.stat().st_size // 1024} KB)", flush=True)
+    except Exception as exc:
+        print(f"[veo-1080p] Kept base resolution for {clip_mp4.name} ({exc})", flush=True)
+
+
 def generate_visual_pack(
     work_dir: Path,
     gflow_bin: str,
@@ -545,6 +682,11 @@ def generate_visual_pack(
     manifest: list[dict] = []
     vid_count = 0
     layers_enabled = allow_layers
+    active_profile = profile
+    tried_profiles: set[str] = {profile}
+    all_profiles = [str(p.get("profile")) for p in _list_flow_profiles(gflow_bin) if p.get("profile")]
+    shared_pid = _ensure_shared_flow_project(gflow_bin, active_profile, f"EndlessTape-{work_dir.name}")
+    waf_tokens = ("account-safety", "WafRejectionError", "PUBLIC_ERROR_UNUSUAL_ACTIVITY")
 
     for idx_sc, sc in enumerate(scenes_spec):
         sid = sc["id"]
@@ -553,22 +695,45 @@ def generate_visual_pack(
 
         if not raw_png.exists() or raw_png.stat().st_size < 50_000:
             if idx_sc > 0:
-                time.sleep(4.0)
-            print(f"[nano2] Generating {sid} (0 credits)...", flush=True)
-            res = _run_with_backoff(
-                [
+                pause_s = random.uniform(14.0, 22.0)
+                print(f"[nano2] Anti-WAF pacing sleep {pause_s:.1f}s before {sid}...", flush=True)
+                time.sleep(pause_s)
+            print(f"[nano2] Generating {sid} (0 credits, profile={active_profile})...", flush=True)
+            while True:
+                t2i_cmd = [
                     gflow_bin, "image", "t2i",
-                    "--profile", profile,
+                    "--profile", active_profile,
                     "--model", "nano2",
                     "--aspect", "16:9",
                     "--out-file", str(raw_png),
-                    sc["prompt"],
-                ],
-                label=f"nano2 {sid}",
-                max_attempts=4,
-                base_wait_s=20.0,
-            )
-            if res.returncode != 0 or not raw_png.exists() or raw_png.stat().st_size < 50_000:
+                ]
+                if shared_pid:
+                    t2i_cmd.extend(["--project", shared_pid])
+                t2i_cmd.append(sc["prompt"])
+                res = _run_with_backoff(
+                    t2i_cmd,
+                    label=f"nano2 {sid}",
+                    max_attempts=3,
+                    base_wait_s=25.0,
+                    abort_on_substrings=waf_tokens,
+                )
+                combined_err = (res.stdout or "") + "\n" + (res.stderr or "")
+                hit_waf = any(tok in combined_err for tok in waf_tokens)
+                if res.returncode == 0 and raw_png.exists() and raw_png.stat().st_size >= 50_000:
+                    break
+                if hit_waf:
+                    alt = next((pr for pr in all_profiles if pr not in tried_profiles), None)
+                    if alt:
+                        print(f"[flow] WAF on '{active_profile}'; rotating cleanly to alternate profile '{alt}'...", flush=True)
+                        tried_profiles.add(alt)
+                        active_profile = alt
+                        shared_pid = _ensure_shared_flow_project(gflow_bin, active_profile, f"EndlessTape-{work_dir.name}")
+                        time.sleep(5.0)
+                        continue
+                    raise RuntimeError(
+                        f"Google Flow WAF / account-safety active on profile '{active_profile}' during {sid} "
+                        "(aborted immediately without hammering; cool down 30-60 min or rotate profile)."
+                    )
                 raise RuntimeError(f"nano2 failed on {sid} after retries: {(res.stderr or '')[-240:]}")
 
         if not clean_png.exists() or clean_png.stat().st_size < 50_000:
@@ -594,44 +759,55 @@ def generate_visual_pack(
             clip_mp4 = vid_dir / f"{sid}_veo.mp4"
             if not clip_mp4.exists() or clip_mp4.stat().st_size < 100_000:
                 print(f"[veo-lite] Generating i2v clip {sid} (credits > {VIDEO_MIN_CREDITS})...", flush=True)
+                i2v_cmd = [
+                    gflow_bin, "video", "i2v",
+                    "-i", str(clean_png),
+                    sc["video_prompt"],
+                    "--model", "veo-lite",
+                    "--aspect", "16:9",
+                    "--profile", active_profile,
+                    "--max-credits", "15",
+                    "--out-file", str(clip_mp4),
+                    "--json",
+                ]
+                if shared_pid:
+                    i2v_cmd.extend(["--project", shared_pid])
                 res = _run_with_backoff(
-                    [
-                        gflow_bin, "video", "i2v",
-                        "-i", str(clean_png),
-                        sc["video_prompt"],
-                        "--model", "veo-lite",
-                        "--aspect", "16:9",
-                        "--profile", profile,
-                        "--max-credits", "15",
-                        "--out-file", str(clip_mp4),
-                    ],
+                    i2v_cmd,
                     label=f"veo-lite i2v {sid}",
-                    max_attempts=3,
+                    max_attempts=2,
                     base_wait_s=25.0,
-                    abort_on_substrings=("UploadConsentRequiredError", "flow-upload-consent-dialog"),
+                    abort_on_substrings=("UploadConsentRequiredError", "flow-upload-consent-dialog", *waf_tokens),
                 )
                 combined_err = (res.stdout or "") + "\n" + (res.stderr or "")
                 if res.returncode != 0 and (
                     "UploadConsentRequiredError" in combined_err or "flow-upload-consent-dialog" in combined_err
                 ):
-                    print(f"[veo-lite] i2v needs 1-time browser consent on '{profile}'; running t2v veo-lite automatically (credits > {VIDEO_MIN_CREDITS})...", flush=True)
+                    print(f"[veo-lite] i2v needs 1-time browser consent on '{active_profile}'; running t2v veo-lite automatically (credits > {VIDEO_MIN_CREDITS})...", flush=True)
                     t2v_prompt = f"{sc['prompt']}. {sc['video_prompt']}"
+                    t2v_cmd = [
+                        gflow_bin, "video", "t2v",
+                        t2v_prompt,
+                        "--model", "veo-lite",
+                        "--aspect", "16:9",
+                        "--profile", active_profile,
+                        "--max-credits", "15",
+                        "--out-file", str(clip_mp4),
+                        "--json",
+                    ]
+                    if shared_pid:
+                        t2v_cmd.extend(["--project", shared_pid])
                     res = _run_with_backoff(
-                        [
-                            gflow_bin, "video", "t2v",
-                            t2v_prompt,
-                            "--model", "veo-lite",
-                            "--aspect", "16:9",
-                            "--profile", profile,
-                            "--max-credits", "15",
-                            "--out-file", str(clip_mp4),
-                        ],
+                        t2v_cmd,
                         label=f"veo-lite t2v {sid}",
-                        max_attempts=3,
+                        max_attempts=2,
                         base_wait_s=25.0,
+                        abort_on_substrings=waf_tokens,
                     )
                 elif res.returncode != 0:
-                    print(f"[veo-lite] Warning: {sid} failed ({combined_err[-240:]}); falling back cleanly to 0-credit layers.")
+                    print(f"[veo-lite] Warning: {sid} failed ({combined_err[-240:]}); falling back cleanly to 2.5D cutout layers.")
+                if res.returncode == 0 and res.stdout:
+                    _try_upscale_video_1080p(gflow_bin, res.stdout, active_profile, shared_pid, clip_mp4)
             if clip_mp4.exists() and clip_mp4.stat().st_size >= 100_000:
                 entry["type"] = "video"
                 entry["bg_path"] = str(clip_mp4)
@@ -639,7 +815,7 @@ def generate_visual_pack(
                 manifest.append(entry)
                 continue
 
-        # Optional RGBA layer separation (only when explicitly enabled on supported paid plans)
+        # Optional Flow paid layer separation, followed ALWAYS by local 0-credit transparent RGBA cutout for 2.5D depth
         sc_layer_dir = layers_root / sid
         merged_fg = layers_root / f"{sid}_fg.png"
         existing_raw_layers = list(sc_layer_dir.glob("layer_*_fg*.png")) if sc_layer_dir.exists() else []
@@ -648,18 +824,18 @@ def generate_visual_pack(
             layer_res = _run_with_backoff(
                 [
                     gflow_bin, "image", "layers", str(clean_png),
-                    "--profile", profile,
+                    "--profile", active_profile,
                     "--out-dir", str(sc_layer_dir),
                     "--json",
                 ],
                 label=f"gflow layers {sid}",
                 max_attempts=2,
                 base_wait_s=15.0,
-                abort_on_substrings=("configuration", "paid", "Upgrade", "eligibility"),
+                abort_on_substrings=("configuration", "paid", "Upgrade", "eligibility", *waf_tokens),
             )
             layer_err = (layer_res.stdout or "") + "\n" + (layer_res.stderr or "")
-            if layer_res.returncode != 0 and any(tok in layer_err for tok in ("configuration", "paid", "Upgrade", "eligibility")):
-                print("[layers] Paid layer extraction unsupported on this account; sticking cleanly to nano2 base images.", flush=True)
+            if layer_res.returncode != 0 and any(tok in layer_err for tok in ("configuration", "paid", "Upgrade", "eligibility", *waf_tokens)):
+                print("[layers] Flow paid layer extraction skipped; using local 0-credit transparent RGBA cutout.", flush=True)
                 layers_enabled = False
             existing_raw_layers = list(sc_layer_dir.glob("layer_*_fg*.png")) if sc_layer_dir.exists() else []
         if existing_raw_layers:
@@ -668,6 +844,12 @@ def generate_visual_pack(
                 entry["type"] = "layered"
                 entry["fg_path"] = str(fg_out)
                 entry["prop_paths"] = prop_paths
+        if entry["fg_path"] is None:
+            local_fg = merged_fg if merged_fg.exists() else _extract_local_foreground_rgba(clean_png, merged_fg)
+            if local_fg and local_fg.exists():
+                entry["type"] = "layered"
+                entry["fg_path"] = str(local_fg)
+                print(f"[2.5d-rgba] Generated local transparent foreground -> {local_fg.name}", flush=True)
 
         manifest.append(entry)
 
@@ -719,9 +901,13 @@ def build_promo_reel_9x16(
         b64 = base64.b64encode(logo_path.read_bytes()).decode("ascii")
         logo_uri = f'<img class="logo" src="data:image/png;base64,{b64}" />'
 
+    from layout_analyzer import get_brand_font_face_css
+
+    brand_css = get_brand_font_face_css()
     safe_title = html.escape(song_title[:42])
     safe_deity = html.escape(deity.upper())
     html_doc = f"""<!doctype html><html><head><meta charset="utf-8"><style>
+    {brand_css}
     * {{ box-sizing: border-box; margin: 0; padding: 0; }}
     body {{ width: 1080px; height: 1920px; background: transparent; position: relative; overflow: hidden; }}
     .top-box {{ position: absolute; top: 135px; left: 60px; right: 60px; text-align: center; }}
@@ -729,24 +915,24 @@ def build_promo_reel_9x16(
       display: inline-block; padding: 14px 36px; border-radius: 50px;
       background: linear-gradient(90deg, #B71C1C, #FF3D00);
       border: 2px solid #FFE082; box-shadow: 0 0 28px rgba(255,60,20,0.65);
-      font-family: 'Impact', 'Arial Black', sans-serif; font-size: 40px; letter-spacing: 3px; color: #FFF;
+      font-family: 'ETImpact', 'Impact', 'ETBold', 'Arial Black', sans-serif; font-weight: 900; font-size: 42px; letter-spacing: 3px; color: #FFF;
     }}
     .hero {{
-      margin-top: 26px; font-family: 'Impact', 'Arial Narrow', sans-serif; font-weight: 900; font-size: 98px;
-      line-height: 0.96; letter-spacing: 4px;
+      margin-top: 26px; font-family: 'ETImpact', 'Impact', 'Anton', 'Arial Black', sans-serif; font-weight: 900; font-size: 108px;
+      line-height: 0.96; letter-spacing: 3px;
       background: linear-gradient(180deg, #FFFFFF 0%, #FFE082 50%, #FF4500 100%);
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-      filter: drop-shadow(0 3px 5px rgba(0,0,0,0.92));
+      filter: drop-shadow(0 4px 6px rgba(0,0,0,0.94));
     }}
     .bot-box {{ position: absolute; bottom: 165px; left: 64px; right: 64px; text-align: center; }}
     .sub {{
-      font-family: 'Georgia', serif; font-weight: 800; font-size: 44px; color: #FFFDF7;
+      font-family: 'Georgia', 'Liberation Serif', 'DejaVu Serif', serif; font-weight: 800; font-size: 44px; color: #FFFDF7;
       text-shadow: 0 2px 4px rgba(0,0,0,0.95);
     }}
     .cta {{
       display: inline-block; margin-top: 24px; padding: 18px 42px; border-radius: 16px; white-space: nowrap;
       background: linear-gradient(90deg, #FFE082, #FF8F00); color: #1A0800;
-      font-family: 'Impact', 'Arial Black', sans-serif; font-size: 42px; letter-spacing: 2px;
+      font-family: 'ETImpact', 'Impact', 'ETBold', 'Arial Black', sans-serif; font-weight: 900; font-size: 44px; letter-spacing: 2px;
       box-shadow: 0 8px 26px rgba(0,0,0,0.75);
     }}
     .logo {{ position: absolute; top: 56px; right: 56px; width: 112px; height: 112px; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.85)); }}
@@ -936,7 +1122,7 @@ def main() -> None:
     if args.stage in ("all", "motion"):
         active_prof, credits = resolve_flow_profile_and_credits(gflow_bin, args.profile)
         allow_video = credits > VIDEO_MIN_CREDITS
-        print(f"[pipeline] Profile='{active_prof}' credits={credits} | threshold>{VIDEO_MIN_CREDITS} -> video={'ENABLED (veo-lite)' if allow_video else 'DISABLED (pure 0-credit nano2 base images)'}")
+        print(f"[pipeline] Profile='{active_prof}' credits={credits} | threshold>{VIDEO_MIN_CREDITS} -> video={'ENABLED (veo-lite 1080p)' if allow_video else 'DISABLED (nano2 + local 2.5D transparent layers)'}")
         manifest = generate_visual_pack(
             work_dir=work_dir,
             gflow_bin=gflow_bin,
@@ -944,7 +1130,7 @@ def main() -> None:
             scenes_spec=scenes_spec,
             allow_video=allow_video,
             max_video_clips=2,
-            images_only=not (allow_video or args.with_layers),
+            images_only=False,
             allow_layers=args.with_layers,
         )
         manifest_json.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -1021,8 +1207,8 @@ def main() -> None:
                 "fg_path": str(fg_c) if fg_c.exists() else None,
             }
 
-        item_p1 = [_thumb_card(0), _thumb_card(2), _thumb_card(4)]
-        item_8h = [_thumb_card(5), _thumb_card(3), _thumb_card(6)]
+        item_p1 = [_thumb_card(0), _thumb_card(2), _thumb_card(5)]
+        item_8h = [_thumb_card(5), _thumb_card(2), _thumb_card(0)]
         ab1 = build_ab_package(work_dir, item_p1, title_variants_1, thumb_specs_1, logo_path=DEFAULT_LOGO, is_8h=False)
         ab8 = build_ab_package(work_dir, item_8h, title_variants_8h, thumb_specs_8h, logo_path=DEFAULT_LOGO, is_8h=True)
         print(f"[pipeline] Single Pack: {len(ab1['thumbnails'])} thumbnails -> ab_variants.json | 8H Pack: {len(ab8['thumbnails'])} thumbnails -> ab_variants_8h.json")
@@ -1057,6 +1243,10 @@ def main() -> None:
         ab8_path = work_dir / "ab_variants_8h.json"
         ab8 = json.loads(ab8_path.read_text(encoding="utf-8")) if ab8_path.exists() else {}
         tags_csv = ",".join(song_meta.get("tags") or [song_meta.get("deity", "Bhajan"), "Endless Tape", "Bhakti", "2K"])
+        deity_name = str(song_meta.get("deity", "Bhajan")).strip()
+        single_pls = f"{deity_name} Bhajans | Endless Tape,Endless Tape Bhakti Podcast"
+        stream_8h_pls = "8 Hours Non-Stop Bhakti Streams,Endless Tape Bhakti Podcast"
+        reel_pls = "Endless Tape Bhakti Shorts"
 
         if not (upload_state.get("single") or {}).get("video_id"):
             s_out = work_dir / "up_single.json"
@@ -1068,6 +1258,7 @@ def main() -> None:
                     "--description", song_meta.get("description", ab1["primary_title"]),
                     "--tags", tags_csv,
                     "--thumbnail", ab1["thumbnails"][0],
+                    "--playlists", single_pls,
                     "--out-json", str(s_out),
                     "--privacy", "private", "--delay-hours", "48",
                 ],
@@ -1097,6 +1288,7 @@ def main() -> None:
                     "--description", desc_8h[:5000],
                     "--tags", tags_csv,
                     "--thumbnail", (ab8.get("thumbnails") or [ab1["thumbnails"][0]])[0],
+                    "--playlists", stream_8h_pls,
                     "--out-json", str(s8_out),
                     "--privacy", "private", "--delay-hours", "96",
                 ],
@@ -1124,6 +1316,8 @@ def main() -> None:
                     "--title", f"SONG OUT NOW | {song_meta.get('title', 'Bhakti')} #Shorts"[:100],
                     "--description", reel_desc[:5000],
                     "--tags", tags_csv + ",Shorts",
+                    "--thumbnail", ab1["thumbnails"][0],
+                    "--playlists", reel_pls,
                     "--out-json", str(sr_out),
                     "--privacy", "private", "--delay-hours", "50",
                 ],
@@ -1141,6 +1335,25 @@ def main() -> None:
     ab8_d = json.loads((work_dir / "ab_variants_8h.json").read_text(encoding="utf-8")) if (work_dir / "ab_variants_8h.json").exists() else {}
     kit_p = build_community_post_kit(work_dir, song_meta, ab1_d, ab8_d, upload_state)
     print(f"[pipeline] Community Post Kit ready -> {kit_p} & community_post.txt")
+
+    studio_state = os.environ.get("YT_STUDIO_STATE_PATH", "/tmp/yt_studio_state.json")
+    studio_script = SCRIPTS_DIR / "youtube_studio_ab.py"
+    if args.upload and studio_script.exists() and Path(studio_state).exists():
+        print(f"[studio] Applying YouTube Studio A/B Test & Compare (3 titles + 3 thumbnails) + Community Post...", flush=True)
+        res_st = subprocess.run(
+            [
+                sys.executable, str(studio_script),
+                "--work-dir", str(work_dir),
+                "--storage-state", studio_state,
+                "run-all",
+            ],
+            capture_output=False,
+            text=True,
+        )
+        if res_st.returncode != 0:
+            print(f"[studio] WARNING: Studio A/B / Community step exited {res_st.returncode} (API uploads preserved).", flush=True)
+    elif args.upload:
+        print(f"[studio] Skipping browser A/B Test & Compare & Community Post (missing {studio_state}; run sync_yt_studio_hub.py --login once).", flush=True)
 
 
 if __name__ == "__main__":

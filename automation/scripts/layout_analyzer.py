@@ -9,6 +9,7 @@ to find clear, non-overlapping pockets for:
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,30 @@ import numpy as np
 
 
 _AW, _AH = 320, 180
+_FONTS_DIR = Path(__file__).resolve().parent.parent.parent / "assets" / "fonts"
+_CACHED_FONT_CSS: str | None = None
+
+
+def get_brand_font_face_css() -> str:
+    """Embed bundled OFL Anton (Impact match) & Montserrat (Arial Black match) fonts for headless Linux Chromium."""
+    global _CACHED_FONT_CSS
+    if _CACHED_FONT_CSS is not None:
+        return _CACHED_FONT_CSS
+    rules: list[str] = []
+    font_map = [
+        ("ETImpact", "Anton-Regular.ttf", "400 900"),
+        ("ETBold", "Montserrat.ttf", "700 900"),
+    ]
+    for fam, fname, weights in font_map:
+        fp = _FONTS_DIR / fname
+        if fp.exists():
+            b64 = base64.b64encode(fp.read_bytes()).decode("ascii")
+            rules.append(
+                f"@font-face {{ font-family: '{fam}'; font-weight: {weights}; font-style: normal; "
+                f"src: url('data:font/ttf;base64,{b64}') format('truetype'); }}"
+            )
+    _CACHED_FONT_CSS = "\n".join(rules)
+    return _CACHED_FONT_CSS
 
 
 def _estimate_subject_saliency(small_bgr: np.ndarray) -> np.ndarray:
@@ -213,21 +238,19 @@ def analyze_video_scene_layout(
     assert best_hero is not None
     hero_box = (best_hero["x0"], best_hero["y0"], best_hero["x1"], best_hero["y1"])
 
-    # Now pick calmest unobstructed pocket for Hinglish Subtitles (NEVER covered by fg, avoids hero_box & face!)
+    # Wide calm pockets so Hinglish subtitles ALWAYS fit on ONE clean horizontal line without wrapping below
     sub_candidates = [
-        ("left_low", "left", 0.04, 0.56, 0.42, 0.14),
-        ("right_low", "right", 0.54, 0.56, 0.95, 0.14),
-        ("bottom_left", "left", 0.04, 0.77, 0.46, 0.15),
-        ("bottom_right", "right", 0.52, 0.77, 0.95, 0.15),
-        ("bottom_center", "center", 0.22, 0.79, 0.78, 0.15),
-        ("left_mid", "left", 0.04, 0.42, 0.40, 0.14),
-        ("right_mid", "right", 0.56, 0.42, 0.95, 0.14),
+        ("bottom_left", "left", 0.04, 0.80, 0.72, 0.11),
+        ("bottom_right", "right", 0.28, 0.80, 0.96, 0.11),
+        ("bottom_center", "center", 0.10, 0.81, 0.90, 0.11),
+        ("lower_left", "left", 0.04, 0.69, 0.66, 0.11),
+        ("lower_right", "right", 0.34, 0.69, 0.96, 0.11),
     ]
 
     best_sub: dict[str, Any] | None = None
     best_sub_score = 1e9
     for name, align, x0, y0, x1, bh in sub_candidates:
-        y1 = min(0.94, y0 + bh)
+        y1 = min(0.92, y0 + bh)
         cand_box = (x0, y0, x1, y1)
         if _overlaps(cand_box, hero_box, pad=0.03) or _overlaps(cand_box, logo_box, pad=0.02):
             continue
@@ -238,8 +261,8 @@ def analyze_video_scene_layout(
         score = fg_pen + st["busy"] * 1.6 + bright_pen
         if score < best_sub_score:
             best_sub_score = score
-            # Adapt font size dynamically if space is slightly busy/tight
-            sub_px = 58 if st["fg_mean"] < 0.08 and (x1 - x0) >= 0.42 else (52 if st["fg_mean"] < 0.18 else 46)
+            # Adapt font size dynamically for crisp single-line fit
+            sub_px = 54 if st["fg_mean"] < 0.08 and (x1 - x0) >= 0.60 else (48 if st["fg_mean"] < 0.18 else 44)
             best_sub = {
                 "zone": name,
                 "align": align,
@@ -258,10 +281,10 @@ def analyze_video_scene_layout(
         best_sub = {
             "zone": "bottom_center",
             "align": "center",
-            "x0": 0.20,
-            "y0": 0.80,
-            "x1": 0.80,
-            "y1": 0.94,
+            "x0": 0.10,
+            "y0": 0.81,
+            "x1": 0.90,
+            "y1": 0.92,
             "font_px": 50,
             "luma": 0.50,
             "luma_min": 0.25,
@@ -314,21 +337,21 @@ def analyze_thumbnail_layout(
                 last_subj_x = float(subj_cols.max()) / _AW
 
     w_len = max(2, len(headline.replace(" ", "")))
-    base_px = 188 if w_len <= 7 else (152 if w_len <= 9 else 118)
+    base_px = 205 if w_len <= 6 else (172 if w_len <= 9 else 132)
 
     candidates = [
-        ("left", 0.04, 0.07),
-        ("center", 0.50, 0.06),
-        ("right", 0.84, 0.08),
+        ("left", 0.04, 0.06),
+        ("center", 0.50, 0.05),
+        ("right", 0.84, 0.07),
     ]
     best = None
     best_sc = 1e9
-    for scale in (1.0, 0.82, 0.68, 0.56, 0.46):
+    for scale in (1.0, 0.86, 0.72, 0.60):
         px = int(round(base_px * scale))
-        # Accurate Impact/Anton uppercase character width ratio (~0.72 * px + letter-spacing 5px)
-        est_w_px = w_len * (px * 0.72 + 5.0) + 28.0
-        bw = min(0.76, max(0.16, est_w_px / 1280.0))
-        bh = min(0.28, (px * 1.05) / 720.0)
+        # Accurate Impact/Bebas Neue condensed width ratio (~0.62 * px + letter-spacing 5px)
+        est_w_px = w_len * (px * 0.64 + 5.0) + 32.0
+        bw = min(0.76, max(0.24, est_w_px / 1280.0))
+        bh = min(0.32, (px * 1.05) / 720.0)
         for al, x_anc, y0 in candidates:
             if al == "left":
                 x0, x1 = x_anc, min(0.95, x_anc + bw)
@@ -351,22 +374,22 @@ def analyze_thumbnail_layout(
                 occ_pen = abs(st["fg_mean"] - 0.09) * 1.8 + bury_pen
             else:
                 # No cutout: strictly forbid overlapping upright subject silhouette bounds or upper head zone!
-                span_over = (al == "left" and x1 > first_subj_x - 0.03) or (al == "right" and x0 < last_subj_x + 0.03) or (al == "center" and not (x1 <= first_subj_x - 0.02 or x0 >= last_subj_x + 0.02))
-                occ_pen = st["fg_mean"] * 7.5 + (5.5 if span_over or st["fg_mean"] > 0.07 or st["fg_max_half"] > 0.12 else 0.0)
-            sc = occ_pen + st["busy"] * 1.1 + (1.0 - scale) * 0.72
+                span_over = (al == "left" and x1 > first_subj_x - 0.02) or (al == "right" and x0 < last_subj_x + 0.02) or (al == "center" and not (x1 <= first_subj_x - 0.02 or x0 >= last_subj_x + 0.02))
+                occ_pen = st["fg_mean"] * 6.5 + (4.5 if span_over or st["fg_mean"] > 0.10 or st["fg_max_half"] > 0.18 else 0.0)
+            sc = occ_pen + st["busy"] * 1.0 + (1.0 - scale) * 0.88
             if sc < best_sc:
                 best_sc = sc
-                if al == "left" and not use_fg_here and first_subj_x > 0.22:
-                    safe_max_w = int(round((min(0.84, first_subj_x - 0.03) - x0) * 1280))
-                elif al == "right" and not use_fg_here and last_subj_x < 0.76:
-                    safe_max_w = int(round((x1 - max(0.05, last_subj_x + 0.03)) * 1280))
+                if al == "left" and not use_fg_here and first_subj_x > 0.34:
+                    safe_max_w = int(round((min(0.84, first_subj_x - 0.02) - x0) * 1280))
+                elif al == "right" and not use_fg_here and last_subj_x < 0.66:
+                    safe_max_w = int(round((x1 - max(0.05, last_subj_x + 0.02)) * 1280))
                 else:
                     safe_max_w = int(round((x1 - x0) * 1280))
                 best = {
                     "align": al,
                     "hero_y_px": int(round(y0 * 720)),
                     "hero_px": px,
-                    "max_w_px": max(240, safe_max_w),
+                    "max_w_px": max(460 if w_len <= 6 else 360, safe_max_w),
                     "use_fg": use_fg_here,
                     "hero_box": (x0, y0, x1, y1),
                 }

@@ -36,19 +36,78 @@ def _get_youtube_client():
     return build("youtube", "v3", credentials=creds)
 
 
-def _find_or_create_playlist(yt, title: str) -> str:
-    resp = yt.playlists().list(part="snippet", mine=True, maxResults=50).execute()
-    for item in resp.get("items", []):
-        if item["snippet"]["title"].strip().lower() == title.strip().lower():
+def _list_my_playlists(yt) -> list[dict]:
+    items: list[dict] = []
+    page_token: str | None = None
+    while True:
+        resp = yt.playlists().list(
+            part="snippet",
+            mine=True,
+            maxResults=50,
+            pageToken=page_token,
+        ).execute()
+        items.extend(resp.get("items") or [])
+        page_token = resp.get("nextPageToken")
+        if not page_token:
+            break
+    return items
+
+
+def _find_or_create_playlist(yt, title: str, existing: list[dict] | None = None) -> str:
+    clean = title.strip()
+    low = clean.lower()
+    items = existing if existing is not None else _list_my_playlists(yt)
+    for item in items:
+        if item["snippet"]["title"].strip().lower() == low:
             return item["id"]
+    # Partial keyword reuse so e.g. an existing "Podcast" or deity playlist is reused instead of duplicated
+    tokens = [w for w in low.replace("|", " ").split() if len(w) >= 4 and w not in {"endless", "tape", "official"}]
+    if "podcast" in low:
+        for item in items:
+            t_low = item["snippet"]["title"].strip().lower()
+            if "podcast" in t_low:
+                return item["id"]
+    elif tokens:
+        for item in items:
+            t_low = item["snippet"]["title"].strip().lower()
+            if sum(1 for tok in tokens if tok in t_low) >= min(2, len(tokens)):
+                return item["id"]
     created = yt.playlists().insert(
         part="snippet,status",
         body={
-            "snippet": {"title": title, "description": f"{title} — Sacred Stories"},
+            "snippet": {"title": clean[:150], "description": f"{clean} — Endless Tape Devotional"},
             "status": {"privacyStatus": "public"},
         },
     ).execute()
+    items.append(created)
     return created["id"]
+
+
+def _attach_playlists(yt, video_id: str, playlist_names: list[str]) -> list[str]:
+    attached: list[str] = []
+    clean_names = [p.strip() for p in playlist_names if p and p.strip()]
+    if not clean_names:
+        return attached
+    try:
+        cache = _list_my_playlists(yt)
+    except Exception:
+        cache = []
+    seen_ids: set[str] = set()
+    for name in clean_names:
+        try:
+            pl_id = _find_or_create_playlist(yt, name, existing=cache)
+            if pl_id in seen_ids:
+                continue
+            seen_ids.add(pl_id)
+            yt.playlistItems().insert(
+                part="snippet",
+                body={"snippet": {"playlistId": pl_id, "resourceId": {"kind": "youtube#video", "videoId": video_id}}},
+            ).execute()
+            attached.append(name)
+            print(f"[upload] Attached {video_id} -> playlist '{name}' ({pl_id})", flush=True)
+        except Exception as exc:
+            print(f"[upload] Playlist attach warning for '{name}': {exc}", flush=True)
+    return attached
 
 
 def _resumable_upload(yt, video_path: Path, body: dict) -> str:
@@ -156,6 +215,8 @@ def main() -> None:
     parser.add_argument("--description", default="")
     parser.add_argument("--tags", default="", help="Comma-separated tags")
     parser.add_argument("--thumbnail", default="", help="Optional custom JPEG/PNG thumbnail path")
+    parser.add_argument("--playlist", default="", help="Primary playlist name (or comma-separated list incl. Podcast)")
+    parser.add_argument("--playlists", default="", help="Comma-separated YouTube playlist / Podcast playlist names")
     parser.add_argument("--out-json", default="", help="Optional JSON path to save uploaded video_id and url")
     parser.add_argument("--privacy", choices=["private", "unlisted", "public"], default="private")
     args = parser.parse_args()
@@ -175,21 +236,32 @@ def main() -> None:
             "status": status,
         }
         vid = _resumable_upload(yt, Path(args.video), body)
+        thumb_ok = False
         if args.thumbnail and Path(args.thumbnail).exists():
             for th_try in range(1, 4):
                 try:
                     yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(args.thumbnail))).execute()
+                    thumb_ok = True
+                    print(f"[upload] Thumbnail set OK on {vid} -> {Path(args.thumbnail).name}", flush=True)
                     break
                 except Exception as exc:
                     if th_try >= 3:
-                        print(f"[upload] Warning: thumbnail upload failed: {exc}")
+                        print(f"[upload] Warning: thumbnail upload failed: {exc}", flush=True)
                     else:
-                        print(f"[upload] Thumbnail retry {th_try}/3 after 10s ({exc})")
+                        print(f"[upload] Thumbnail retry {th_try}/3 after 10s ({exc})", flush=True)
                         time.sleep(10)
-        out_info = {"video_id": vid, "url": f"https://www.youtube.com/watch?v={vid}"}
+        pl_raw = ",".join(x for x in (args.playlist, args.playlists) if x)
+        pl_names = [p.strip() for p in pl_raw.split(",") if p.strip()]
+        attached_pls = _attach_playlists(yt, vid, pl_names)
+        out_info = {
+            "video_id": vid,
+            "url": f"https://www.youtube.com/watch?v={vid}",
+            "thumbnail_set": thumb_ok,
+            "playlists": attached_pls,
+        }
         if args.out_json:
             Path(args.out_json).write_text(json.dumps(out_info, indent=2), encoding="utf-8")
-        print(f"[upload] Completed: {json.dumps(out_info)}")
+        print(f"[upload] Completed: {json.dumps(out_info)}", flush=True)
         return
 
     work = Path(args.work_dir)

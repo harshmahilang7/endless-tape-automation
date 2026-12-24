@@ -6,7 +6,7 @@ Key Features:
     scales font sizes dynamically, and never buries display text behind solid rock/face layers
   - True Subpixel Smooth Camera Zoom-In <-> Zoom-Out pans via `cv2.warpAffine` (ZERO earthquake shake!)
   - Supports both `gflow image layers` RGBA transparent planes (0 credits) & `veo-lite` AI clips
-  - Zero old-fashioned falling dots; rounded vignette matte + Top-Right Endless Tape logo
+  - Full-bleed edge-to-edge 2K cinema frame (zero outer box border), crisp 1-line lyrics & Top-Right Endless Tape logo
 """
 
 from __future__ import annotations
@@ -22,9 +22,8 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw
 
-from layout_analyzer import analyze_video_scene_layout
+from layout_analyzer import analyze_video_scene_layout, get_brand_font_face_css
 
 W, H = 2560, 1440
 FPS = 30
@@ -72,6 +71,7 @@ def _render_hinglish_cards(
     from playwright.sync_api import sync_playwright
 
     out_cards: list[np.ndarray] = []
+    brand_css = get_brand_font_face_css()
     with sync_playwright() as p:
         browser = None
         for ch in ("chrome", "msedge", None):
@@ -83,42 +83,51 @@ def _render_hinglish_cards(
         if browser is None:
             raise RuntimeError("No Chromium/Chrome/Edge found.")
 
-        page = browser.new_page(viewport={"width": 2300, "height": 760}, device_scale_factor=1)
+        page = browser.new_page(viewport={"width": 2450, "height": 760}, device_scale_factor=1)
         for text, rgb_triplet, is_hero, max_w, align, font_px, is_bright_bg in items:
             tr, tg, tb = rgb_triplet
             safe_txt = html.escape(text.upper() if is_hero else text)
-            if is_hero:
-                # Zero black blurry shadows below text; high contrast comes purely from deep-on-bright / bright-on-dark color!
-                shd = "none" if is_bright_bg else f"0 0 18px rgba({tr},{tg},{tb},0.28)"
-                css = f"""
-                  display:inline-block; max-width:{max_w}px; padding:20px 30px;
-                  font-family: 'Impact', 'Anton', 'Arial Narrow', 'Bebas Neue', 'DejaVu Sans Condensed', sans-serif;
-                  font-weight: 900; font-size: {font_px}px; line-height: 0.94;
-                  letter-spacing: 7px; text-align: {align};
-                  color: rgba({tr}, {tg}, {tb}, 0.95);
-                  text-shadow: {shd};
-                """
-            else:
-                # Adaptive ink: deep espresso ONLY if entire box is pure bright cloud; else crisp white with tight 1.5px edge
-                if is_bright_bg:
-                    sub_col = "#1D130E"
-                    sub_shd = "none"
+            cur_px = font_px
+            for _fit in range(7):
+                if is_hero:
+                    # Zero black blurry shadows below text; high contrast comes purely from deep-on-bright / bright-on-dark color!
+                    shd = "none" if is_bright_bg else f"0 0 22px rgba({tr},{tg},{tb},0.32)"
+                    css = f"""
+                      display:inline-block; white-space:nowrap; padding:18px 28px;
+                      font-family: 'ETImpact', 'Impact', 'Anton', 'Arial Narrow', 'Liberation Sans Narrow', sans-serif;
+                      font-weight: 900; font-size: {cur_px}px; line-height: 0.92;
+                      letter-spacing: 4px; text-align: {align};
+                      color: rgba({tr}, {tg}, {tb}, 0.96);
+                      text-shadow: {shd};
+                    """
                 else:
-                    sub_col = "#FFFDF7"
-                    sub_shd = "0 1px 1px rgba(0,0,0,0.78), 0 0 2px rgba(0,0,0,0.55)"
-                css = f"""
-                  display:inline-block; max-width:{max_w}px; padding:18px 26px;
-                  font-family: 'Georgia', 'Liberation Serif', 'Times New Roman', 'DejaVu Serif', serif;
-                  font-weight: 700; font-size: {font_px}px; line-height: 1.30;
-                  letter-spacing: 1.3px; text-align: {align};
-                  color: {sub_col};
-                  text-shadow: {sub_shd};
-                """
-            doc = f"""<!doctype html><html><head><meta charset="utf-8"><style>
-            html, body {{ margin:0; padding:0; background:transparent; }}
-            #c {{ {css} }}
-            </style></head><body><div id="c">{safe_txt}</div></body></html>"""
-            page.set_content(doc)
+                    # Adaptive ink with strict single-line nowrap guarantee (no multi-line spillover!)
+                    if is_bright_bg:
+                        sub_col = "#1D130E"
+                        sub_shd = "none"
+                    else:
+                        sub_col = "#FFFDF7"
+                        sub_shd = "0 2px 5px rgba(0,0,0,0.88), 0 0 2px rgba(0,0,0,0.68)"
+                    css = f"""
+                      display:inline-block; white-space:nowrap; padding:12px 20px;
+                      font-family: 'Georgia', 'Liberation Serif', 'Times New Roman', 'DejaVu Serif', serif;
+                      font-weight: 700; font-size: {cur_px}px; line-height: 1.24;
+                      letter-spacing: 1.1px; text-align: {align};
+                      color: {sub_col};
+                      text-shadow: {sub_shd};
+                    """
+                doc = f"""<!doctype html><html><head><meta charset="utf-8"><style>
+                {brand_css}
+                html, body {{ margin:0; padding:0; background:transparent; }}
+                #c {{ {css} }}
+                </style></head><body><div id="c">{safe_txt}</div></body></html>"""
+                page.set_content(doc)
+                bb = page.locator("#c").bounding_box()
+                limit_w = 2360 if not is_hero else max(900, max_w)
+                eff_w = min(limit_w, max(1400, max_w)) if not is_hero else max_w
+                if not bb or bb["width"] <= eff_w or cur_px <= (34 if not is_hero else 118):
+                    break
+                cur_px = max(34 if not is_hero else 118, int(cur_px * (eff_w / max(1.0, bb["width"])) * 0.96))
             png = page.locator("#c").screenshot(omit_background=True)
             bgra = cv2.imdecode(np.frombuffer(png, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
             out_cards.append(bgra)
@@ -284,15 +293,6 @@ def build_modern_video(
     total_frames = int(round(dur * FPS))
     n_scenes = len(scenes_manifest)
     scene_dur = dur / n_scenes
-
-    matte_im = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(matte_im).rounded_rectangle([12, 12, W - 12, H - 12], radius=34, fill=255)
-    matte_u8 = np.array(matte_im, dtype=np.uint8)
-    csz = 48
-    corner_tl = (matte_u8[:csz, :csz] == 0)
-    corner_tr = (matte_u8[:csz, -csz:] == 0)
-    corner_bl = (matte_u8[-csz:, :csz] == 0)
-    corner_br = (matte_u8[-csz:, -csz:] == 0)
 
     logo_raw = cv2.imread(str(logo_path), cv2.IMREAD_UNCHANGED)
     logo_prepped = None
@@ -505,19 +505,11 @@ def build_modern_video(
                 else:
                     lx = int(round(esl["x1"] * W)) - lw_c
                 ly = int(round(esl["y0"] * H)) + l_dy
-                lx = max(36, min(W - lw_c - 36, lx))
-                ly = max(36, min(H - lh_c - 36, ly))
+                lx = max(48, min(W - lw_c - 48, lx))
+                ly = max(36, min(H - lh_c - 56, ly))
                 _alpha_blit(frame, lc, lx, ly, opacity=lop)
 
-            # Layer 5: Cinematic Rounded Frame + Top-Right Endless Tape Logo (no old-fashioned falling dots!)
-            frame[:12, :] = 0
-            frame[-12:, :] = 0
-            frame[:, :12] = 0
-            frame[:, -12:] = 0
-            frame[:csz, :csz][corner_tl] = 0
-            frame[:csz, -csz:][corner_tr] = 0
-            frame[-csz:, :csz][corner_bl] = 0
-            frame[-csz:, -csz:][corner_br] = 0
+            # Layer 5: Full-bleed edge-to-edge cinema finish (zero dark border box) + Top-Right Endless Tape Logo
             if logo_prepped is not None:
                 _alpha_blit(frame, logo_prepped, W - logo_size[0] - 54, 44, opacity=0.92)
 

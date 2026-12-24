@@ -50,6 +50,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-dejavu-core fonts-liberation
           fi
+          sudo apt-get install -y -qq --no-install-recommends fonts-bebas-neue fonts-lato >/dev/null 2>&1 || true
           ffmpeg -version | head -n 1
 
       - name: Install Python dependencies & Chromium
@@ -73,6 +74,25 @@ jobs:
           mkdir -p "$HOME/.local/share/gflow-cli"
           openssl enc -aes-256-cbc -d -pbkdf2 -in /tmp/gflow_linux.tgz.enc -out /tmp/gflow_linux.tgz -pass env:GFLOW_ENC_KEY
           tar -xzf /tmp/gflow_linux.tgz -C "$HOME/.local/share/gflow-cli"
+
+      - name: Restore YouTube Studio session (optional, for 3x A/B & Community Posts)
+        env:
+          GH_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN || secrets.GITHUB_TOKEN }}
+          YT_STUDIO_ENC_KEY: ${{ secrets.YT_STUDIO_ENC_KEY || secrets.GFLOW_ENC_KEY }}
+          GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO || 'harshmahilang7/gflow-hub' }}
+        run: |
+          if [ -z "$YT_STUDIO_ENC_KEY" ]; then
+            echo "[studio] No encryption key set; skipping Studio session restore"
+            exit 0
+          fi
+          if gh release download yt-studio-session --repo "$GFLOW_HUB_REPO" -p "yt_studio_state.json.enc" -D /tmp 2>/dev/null; then
+            openssl enc -aes-256-cbc -d -pbkdf2 -in /tmp/yt_studio_state.json.enc -out /tmp/yt_studio_state.json -pass env:YT_STUDIO_ENC_KEY
+            chmod 600 /tmp/yt_studio_state.json
+            echo "YT_STUDIO_STATE_PATH=/tmp/yt_studio_state.json" >> "$GITHUB_ENV"
+            echo "[studio] Restored YouTube Studio Playwright session."
+          else
+            echo "[studio] Optional yt-studio-session release not present in $GFLOW_HUB_REPO (API uploads + playlists still active)."
+          fi
 
       - name: Restore Colab CLI session (from colab-hub)
         env:
@@ -180,3 +200,4 @@ jobs:
             ${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}/ab_variants_8h.json
             ${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}/upload_state.json
             ${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}/thumbnail*.jpg
+            ${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}/studio_debug_*.png
