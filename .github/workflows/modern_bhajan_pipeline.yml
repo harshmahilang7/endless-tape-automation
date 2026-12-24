@@ -2,7 +2,7 @@ name: Modern Hinglish 2K + 8H Bhajan Autopilot
 
 on:
   schedule:
-    - cron: '30 1 * * *' # 7:00 AM IST daily (first in multi-bot sequence; before filmstock 05:00 UTC)
+    - cron: '19 2 * * *' # 7:49 AM IST daily (off-peak, ~4h after System Update news2, ~3h before Film Stock 10:47 AM IST)
   push:
     paths:
       - 'automation/assets/modern_bhajan/song.wav'
