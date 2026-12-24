@@ -7,10 +7,12 @@ import asyncio
 import json
 import math
 import os
+import random
 import shutil
 import shlex
 import subprocess
 import sys
+import time
 import wave
 from pathlib import Path
 
@@ -21,9 +23,75 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFont
 from watermark import clean_image_watermark, clean_video_watermark
 
 
-def _run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess:
+_FLOW_WAF_BLOCKED = False
+_FLOW_LAST_CALL_TS = 0.0
+_SHARED_PROJECT_IDS: dict[str, str] = {}
+_WAF_TOKENS = ("WafRejectionError", "PUBLIC_ERROR_UNUSUAL_ACTIVITY", "account-safety")
+
+
+def _gflow_has_display() -> bool:
+    return sys.platform != "linux" or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def _gflow_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env.setdefault("GFLOW_CLI_WIRE_READS", "1")
+    env.setdefault("GFLOW_CLI_JITTER_RANGE", "10-30")
+    if _gflow_has_display():
+        env["GFLOW_CLI_BROWSER_VISIBILITY"] = "headed"
+    return env
+
+
+def _gflow_vis_args() -> list[str]:
+    return ["--browser-visibility", "headed"] if _gflow_has_display() else []
+
+
+def _mark_gflow_waf_hit() -> None:
+    global _FLOW_WAF_BLOCKED
+    _FLOW_WAF_BLOCKED = True
+    marker = Path("/tmp/gflow_waf_hit")
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text("waf_403\n", encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _pace_flow_call() -> None:
+    global _FLOW_LAST_CALL_TS
+    if _FLOW_LAST_CALL_TS > 0:
+        elapsed = time.monotonic() - _FLOW_LAST_CALL_TS
+        gap = random.uniform(12.0, 18.0)
+        if elapsed < gap:
+            time.sleep(gap - elapsed)
+
+
+def _shared_flow_project(gflow_bin: str, profile: str, env: dict[str, str]) -> str:
+    key = profile or "default"
+    if key in _SHARED_PROJECT_IDS:
+        return _SHARED_PROJECT_IDS[key]
+    pid = ""
+    try:
+        cmd = [gflow_bin, "project", "list", "--limit", "5", "--json"]
+        if profile:
+            cmd.extend(["--profile", profile])
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=20, env=env)
+        if res.returncode == 0 and res.stdout:
+            data = json.loads(res.stdout)
+            for pr in data.get("projects") or []:
+                cand = str(pr.get("project_id") or "").strip()
+                if cand:
+                    pid = cand
+                    break
+    except Exception:
+        pass
+    _SHARED_PROJECT_IDS[key] = pid
+    return pid
+
+
+def _run(cmd: list[str], check: bool = True, capture: bool = False) -> subprocess.CompletedProcess:
     print(f"[media] $ {' '.join(shlex.quote(c) for c in cmd)}")
-    return subprocess.run(cmd, check=check)
+    return subprocess.run(cmd, check=check, capture_output=capture, text=capture, env=_gflow_env())
 
 
 def _gflow_bin() -> str:
@@ -44,30 +112,57 @@ def generate_gflow_image(
     profile: str = "",
 ) -> Path:
     """Generate a 0-credit image using `gflow image t2i --model nano2` and clean watermark."""
+    global _FLOW_LAST_CALL_TS
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        _gflow_bin(),
-        "image",
-        "t2i",
-        "--model",
-        "nano2",
-        "--aspect",
-        aspect,
-        "--out-file",
-        str(out_path),
-    ]
-    if profile:
-        cmd.extend(["--profile", profile])
-    cmd.append(prompt)
-    try:
-        _run(cmd, check=True)
-        if out_path.exists():
-            clean_image_watermark(out_path, out_path)
-            return out_path
-    except Exception as exc:
+    if _FLOW_WAF_BLOCKED:
         if strict:
-            raise RuntimeError(f"gflow image generation failed: {exc}") from exc
-        print(f"[media] Warning: gflow failed ({exc}), generating placeholder frame.")
+            raise RuntimeError("gflow WAF cooldown active; stopping further requests.")
+        print(f"[media] Skipping Flow on {out_path.name} (WAF cooldown active); using placeholder.")
+    else:
+        _pace_flow_call()
+        gflow_bin = _gflow_bin()
+        env = _gflow_env()
+        pid = _shared_flow_project(gflow_bin, profile, env)
+        cmd = [
+            gflow_bin,
+            "image",
+            "t2i",
+            "--model",
+            "nano2",
+            "--aspect",
+            aspect,
+            *_gflow_vis_args(),
+            "--out-file",
+            str(out_path),
+            "--json",
+        ]
+        if profile:
+            cmd.extend(["--profile", profile])
+        if pid:
+            cmd.extend(["--project", pid])
+        cmd.append(prompt)
+        try:
+            res = _run(cmd, check=False, capture=True)
+            _FLOW_LAST_CALL_TS = time.monotonic()
+            combined = (res.stdout or "") + "\n" + (res.stderr or "")
+            if res.returncode == 10 or any(tok in combined for tok in _WAF_TOKENS):
+                _mark_gflow_waf_hit()
+                msg = f"gflow WAF refusal (exit {res.returncode}); pausing Flow calls."
+                if strict:
+                    raise RuntimeError(msg)
+                print(f"[media] {msg}")
+            elif res.returncode == 0 and out_path.exists():
+                clean_image_watermark(out_path, out_path)
+                return out_path
+            else:
+                tail = combined.strip()[-240:]
+                if strict:
+                    raise RuntimeError(f"gflow image generation failed (exit {res.returncode}): {tail}")
+                print(f"[media] Warning: gflow failed (exit {res.returncode}), generating placeholder frame.")
+        except Exception as exc:
+            if strict:
+                raise RuntimeError(f"gflow image generation failed: {exc}") from exc
+            print(f"[media] Warning: gflow failed ({exc}), generating placeholder frame.")
 
     # Fallback placeholder only when --strict-gflow is False
     w, h = (1080, 1920) if aspect == "9:16" else (1920, 1080)
@@ -87,9 +182,17 @@ def generate_gflow_video_clip(
     profile: str = "",
 ) -> Path | None:
     """Animate a scene image into a moving AI video clip via `gflow video i2v` + watermark clean."""
+    global _FLOW_LAST_CALL_TS
+    if _FLOW_WAF_BLOCKED:
+        print(f"[media] Video i2v skipped ({image_path.name}): WAF cooldown active")
+        return None
+    _pace_flow_call()
+    gflow_bin = _gflow_bin()
+    env = _gflow_env()
+    pid = _shared_flow_project(gflow_bin, profile, env)
     raw_vid = out_path.with_name(f"{out_path.stem}_raw.mp4")
     cmd = [
-        _gflow_bin(),
+        gflow_bin,
         "video",
         "i2v",
         "--model",
@@ -98,17 +201,28 @@ def generate_gflow_video_clip(
         aspect,
         "--initial-frame",
         str(image_path),
+        *_gflow_vis_args(),
         "--out-file",
         str(raw_vid),
+        "--json",
     ]
     if profile:
         cmd.extend(["--profile", profile])
+    if pid:
+        cmd.extend(["--project", pid])
     cmd.append(prompt)
     try:
-        _run(cmd)
-        if raw_vid.exists():
+        res = _run(cmd, check=False, capture=True)
+        _FLOW_LAST_CALL_TS = time.monotonic()
+        combined = (res.stdout or "") + "\n" + (res.stderr or "")
+        if res.returncode == 10 or any(tok in combined for tok in _WAF_TOKENS):
+            _mark_gflow_waf_hit()
+            print(f"[media] Video i2v hit WAF on {image_path.name}; pausing Flow calls.")
+            return None
+        if res.returncode == 0 and raw_vid.exists():
             clean_video_watermark(raw_vid, out_path)
             return out_path
+        print(f"[media] Video i2v skipped/failed ({image_path.name}, exit {res.returncode})")
     except Exception as exc:
         print(f"[media] Video i2v skipped/failed ({image_path.name}): {exc}")
     return None

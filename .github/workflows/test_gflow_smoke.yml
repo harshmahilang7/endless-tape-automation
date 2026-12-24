@@ -132,8 +132,10 @@ jobs:
       - name: Test 0-credit nano2 image generation via Google Flow
         if: inputs.mode != 'geo_only'
         run: |
-          xvfb-run -a gflow image t2i "serene golden lotus on calm temple water at dawn, 16:9 landscape" \
-            --profile iamkavyanairr --model nano2 --aspect 16:9 --out-file /tmp/smoke_endless.png --json
+          xvfb-run -a env GFLOW_CLI_BROWSER_VISIBILITY=headed GFLOW_CLI_JITTER_RANGE=10-30 \
+            gflow image t2i "serene golden lotus on calm temple water at dawn, 16:9 landscape" \
+            --profile iamkavyanairr --model nano2 --aspect 16:9 --browser-visibility headed \
+            --out-file /tmp/smoke_endless.png --json
           ls -lh /tmp/smoke_endless.png
 
       - name: Disconnect WireGuard VPN

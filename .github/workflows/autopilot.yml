@@ -106,7 +106,7 @@ jobs:
           cd automation
           STAGED_ARG=""
           if [ "${{ github.event.inputs.use_staged }}" = "true" ]; then STAGED_ARG="--use-staged"; fi
-          xvfb-run -a python run_autopilot.py \
+          xvfb-run -a env GFLOW_CLI_BROWSER_VISIBILITY=headed GFLOW_CLI_JITTER_RANGE=10-30 python run_autopilot.py \
             --mode "${{ github.event.inputs.mode || 'both' }}" \
             --duration "${{ github.event.inputs.duration || '15' }}" \
             --language "${{ github.event.inputs.language || 'en' }}" \
@@ -121,4 +121,6 @@ jobs:
           GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
           GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
         run: |
-          python automation/scripts/gflow_lock.py release --bot endless-tape --cooldown-minutes 5
+          COOLDOWN=5
+          if [ -f /tmp/gflow_waf_hit ]; then COOLDOWN=45; fi
+          python automation/scripts/gflow_lock.py release --bot endless-tape --cooldown-minutes "$COOLDOWN"

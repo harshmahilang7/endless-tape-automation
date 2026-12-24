@@ -493,12 +493,14 @@ def _run_with_backoff(
     max_wait_s: float = 120.0,
     abort_on_substrings: tuple[str, ...] = (),
     timeout: int | None = None,
+    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Execute subprocess command with adaptive wait-and-retry so temporary limits never abort automation."""
     last_res: subprocess.CompletedProcess[str] | None = None
+    run_env = env or _gflow_env()
     for attempt in range(1, max_attempts + 1):
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=run_env)
             last_res = res
             if res.returncode == 0:
                 return res
@@ -516,10 +518,38 @@ def _run_with_backoff(
     return last_res if last_res is not None else subprocess.CompletedProcess(cmd, 1, "", "failed")
 
 
-def _list_flow_profiles(gflow_bin: str) -> list[dict]:
-    """Read authenticated Flow profiles using direct HTTP wire reads (zero Chrome launch)."""
+def _gflow_has_display() -> bool:
+    """Return True when a desktop/Xvfb display is available for headed Chrome."""
+    return sys.platform != "linux" or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def _gflow_env() -> dict[str, str]:
+    """Build gflow subprocess env favoring real headed Chrome + conservative pacing."""
     env = os.environ.copy()
     env.setdefault("GFLOW_CLI_WIRE_READS", "1")
+    env.setdefault("GFLOW_CLI_JITTER_RANGE", "10-30")
+    if _gflow_has_display():
+        env["GFLOW_CLI_BROWSER_VISIBILITY"] = "headed"
+    return env
+
+
+def _gflow_vis_args() -> list[str]:
+    return ["--browser-visibility", "headed"] if _gflow_has_display() else []
+
+
+def _mark_gflow_waf_hit() -> None:
+    """Signal workflow lock release to trigger 45m global anti-WAF cooldown."""
+    marker = Path("/tmp/gflow_waf_hit")
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text("waf_403\n", encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _list_flow_profiles(gflow_bin: str) -> list[dict]:
+    """Read authenticated Flow profiles using direct HTTP wire reads (zero Chrome launch)."""
+    env = _gflow_env()
     try:
         res = subprocess.run([gflow_bin, "credits", "list", "--json"], capture_output=True, text=True, timeout=45, env=env)
         if res.returncode == 0 and res.stdout:
@@ -532,8 +562,7 @@ def _list_flow_profiles(gflow_bin: str) -> list[dict]:
 
 def resolve_flow_profile_and_credits(gflow_bin: str, profile: str) -> tuple[str, int]:
     """Return `(resolved_profile, credits)` with retry backoff; auto-falls back to first signed-in profile."""
-    env = os.environ.copy()
-    env.setdefault("GFLOW_CLI_WIRE_READS", "1")
+    env = _gflow_env()
     last_err = ""
     for attempt in range(1, 4):
         try:
@@ -564,6 +593,7 @@ def _ensure_shared_flow_project(gflow_bin: str, profile: str, project_title: str
             capture_output=True,
             text=True,
             timeout=20,
+            env=_gflow_env(),
         )
         if lst.returncode == 0 and lst.stdout:
             ldata = json.loads(lst.stdout)
@@ -908,13 +938,14 @@ def _try_upscale_video_1080p(gflow_bin: str, json_stdout: str, profile: str, pro
             gflow_bin, "video", "upscale", media_id,
             "--scale", "1080p",
             "--profile", profile,
+            *_gflow_vis_args(),
             "--out", str(up_dir),
             "--json",
         ]
         if project_id:
             cmd.extend(["--project", project_id])
         time.sleep(random.uniform(5.0, 9.0))
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=240, env=_gflow_env())
         if res.returncode == 0 and res.stdout:
             up_data = json.loads(res.stdout)
             up_path = Path(str(up_data.get("path") or ""))
@@ -944,6 +975,7 @@ def _try_upscale_image_2k(gflow_bin: str, json_stdout: str, profile: str, projec
             gflow_bin, "image", "upscale", media_id,
             "--scale", "2k",
             "--profile", profile,
+            *_gflow_vis_args(),
             "--out", str(up_dir),
             "--json",
         ]
@@ -952,9 +984,11 @@ def _try_upscale_image_2k(gflow_bin: str, json_stdout: str, profile: str, projec
         pause_s = random.uniform(16.0, 24.0)
         print(f"[flow-2k] Anti-WAF wait {pause_s:.1f}s before 2K upscale ({target_png.name})...", flush=True)
         time.sleep(pause_s)
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=240, env=_gflow_env())
         combined = (res.stdout or "") + "\n" + (res.stderr or "")
-        if any(tok in combined for tok in ("account-safety", "WafRejectionError", "PUBLIC_ERROR_UNUSUAL_ACTIVITY", "UpscaleUnavailableError")):
+        if res.returncode == 10 or any(tok in combined for tok in ("account-safety", "WafRejectionError", "PUBLIC_ERROR_UNUSUAL_ACTIVITY", "UpscaleUnavailableError")):
+            if res.returncode == 10 or any(tok in combined for tok in ("account-safety", "WafRejectionError", "PUBLIC_ERROR_UNUSUAL_ACTIVITY")):
+                _mark_gflow_waf_hit()
             print(f"[flow-2k] Skipping upscale on {target_png.name} (Flow limit guard; local Lanczos4 2K stays crisp).", flush=True)
             return False
         if res.returncode == 0 and res.stdout:
@@ -1156,6 +1190,7 @@ def generate_visual_pack(
                         "--profile", active_profile,
                         "--model", "nano2",
                         "--aspect", "16:9",
+                        *_gflow_vis_args(),
                         "--out-file", str(raw_png),
                         "--json",
                     ]
@@ -1170,11 +1205,13 @@ def generate_visual_pack(
                         abort_on_substrings=abort_tokens,
                     )
                     combined_err = (res.stdout or "") + "\n" + (res.stderr or "")
-                    hit_waf = any(tok in combined_err for tok in waf_tokens)
+                    hit_waf = res.returncode == 10 or any(tok in combined_err for tok in waf_tokens)
                     hit_reauth = any(tok in combined_err for tok in reauth_tokens)
+                    if hit_waf:
+                        _mark_gflow_waf_hit()
                     err_summary = _summarize_cli_error(res.stdout or "", res.stderr or "")
                     if res.returncode == 0 and raw_png.exists() and raw_png.stat().st_size >= 50_000:
-                        if idx_sc in (0, 2, 5) and res.stdout:
+                        if idx_sc in (0, 2, 5) and res.stdout and not Path("/tmp/gflow_waf_hit").exists():
                             # Upscale top 3 hero/thumbnail scenes natively to Flow 2K (~2752x1536, 0 credits) while keeping total requests <= 11
                             _try_upscale_image_2k(gflow_bin, res.stdout, active_profile, shared_pid, raw_png)
                         if not raw_png.exists():
@@ -1185,14 +1222,15 @@ def generate_visual_pack(
                         break
                     if hit_waf or hit_reauth:
                         print(f"[flow] Non-retryable Flow stop on {sid}: {err_summary}", flush=True)
-                        alt = next((pr for pr in all_profiles if pr not in tried_profiles), None)
-                        if alt:
-                            print(f"[flow] Rotating cleanly to alternate profile '{alt}'...", flush=True)
-                            tried_profiles.add(alt)
-                            active_profile = alt
-                            shared_pid = _ensure_shared_flow_project(gflow_bin, active_profile, f"EndlessTape-{work_dir.name}")
-                            time.sleep(5.0)
-                            continue
+                        if not hit_waf:
+                            alt = next((pr for pr in all_profiles if pr not in tried_profiles), None)
+                            if alt:
+                                print(f"[flow] Rotating cleanly to alternate profile '{alt}'...", flush=True)
+                                tried_profiles.add(alt)
+                                active_profile = alt
+                                shared_pid = _ensure_shared_flow_project(gflow_bin, active_profile, f"EndlessTape-{work_dir.name}")
+                                time.sleep(5.0)
+                                continue
                     print(
                         f"[flow] Flow unavailable on {sid} ({err_summary}); switching to clean fallback (CF/SDXL/Pollinations)...",
                         flush=True,
@@ -1240,6 +1278,7 @@ def generate_visual_pack(
                     "--aspect", "16:9",
                     "--profile", active_profile,
                     "--max-credits", "15",
+                    *_gflow_vis_args(),
                     "--out-file", str(clip_mp4),
                     "--json",
                 ]
@@ -1253,7 +1292,10 @@ def generate_visual_pack(
                     abort_on_substrings=("UploadConsentRequiredError", "flow-upload-consent-dialog", *waf_tokens),
                 )
                 combined_err = (res.stdout or "") + "\n" + (res.stderr or "")
-                if res.returncode != 0 and (
+                if res.returncode == 10 or any(tok in combined_err for tok in waf_tokens):
+                    _mark_gflow_waf_hit()
+                    flow_blocked = True
+                elif res.returncode != 0 and (
                     "UploadConsentRequiredError" in combined_err or "flow-upload-consent-dialog" in combined_err
                 ):
                     print(f"[veo-lite] i2v needs 1-time browser consent on '{active_profile}'; running t2v veo-lite automatically (credits > {VIDEO_MIN_CREDITS})...", flush=True)
@@ -1265,6 +1307,7 @@ def generate_visual_pack(
                         "--aspect", "16:9",
                         "--profile", active_profile,
                         "--max-credits", "15",
+                        *_gflow_vis_args(),
                         "--out-file", str(clip_mp4),
                         "--json",
                     ]
@@ -1298,6 +1341,7 @@ def generate_visual_pack(
                 [
                     gflow_bin, "image", "layers", str(clean_png),
                     "--profile", active_profile,
+                    *_gflow_vis_args(),
                     "--out-dir", str(sc_layer_dir),
                     "--json",
                 ],

@@ -166,20 +166,23 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: |
+          command -v xvfb-run >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq xvfb >/dev/null)
           WDIR="${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}"
-          PROF="${{ github.event.inputs.profile || 'endless-tape' }}"
+          PROF="${{ github.event.inputs.profile || 'iamkavyanairr' }}"
           EXTRA_ARGS="--auto-groq"
           if [ -n "${{ github.event.inputs.deity }}" ]; then EXTRA_ARGS="$EXTRA_ARGS --deity '${{ github.event.inputs.deity }}'"; fi
-          eval python -u automation/scripts/bhajan_modern_pipeline.py --work-dir "$WDIR" --profile "$PROF" --stage motion $EXTRA_ARGS
+          eval xvfb-run -a env GFLOW_CLI_BROWSER_VISIBILITY=headed GFLOW_CLI_JITTER_RANGE=10-30 python -u automation/scripts/bhajan_modern_pipeline.py --work-dir "$WDIR" --profile "$PROF" --stage motion $EXTRA_ARGS
 
-      - name: Release Google Flow lock immediately after gflow step (5m cooldown)
+      - name: Release Google Flow lock immediately after gflow step (5m/45m cooldown)
         if: always()
         env:
           GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
           GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
         run: |
           if [ -n "$GFLOW_HUB_TOKEN" ]; then
-            python automation/scripts/gflow_lock.py release --bot endless-bhajan --cooldown-minutes 5
+            COOLDOWN=5
+            if [ -f /tmp/gflow_waf_hit ]; then COOLDOWN=45; fi
+            python automation/scripts/gflow_lock.py release --bot endless-bhajan --cooldown-minutes "$COOLDOWN"
           fi
 
       - name: Stage 2 - Sequential 2K Render, 8H Stream, 9:16 Reel & YouTube Upload
