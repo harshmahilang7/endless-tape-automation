@@ -205,7 +205,71 @@ def _collect_local_title_history(exclude_dir: Path) -> list[str]:
     return titles[:40]
 
 
-def _validate_modern_song_pack(pack: dict, recent_titles: list[str] | None = None) -> tuple[bool, str]:
+_DEITY_VISUAL_GUIDE: dict[str, tuple[str, tuple[str, ...]]] = {
+    "ram": (
+        "Lord Shri Ram (royal sapphire-azure complexion, golden crown mukut, bow Kodanda & quiver of arrows, saffron dhoti, Vaishnava tilak)",
+        ("lord shiva", "mahadev", "trishul", "trident", "cobra", "serpent", "crescent moon", "damaru", "peacock feather", "bansuri flute", "elephant head"),
+    ),
+    "hanuman": (
+        "Lord Shri Hanuman (mighty Vanara hero with tail, radiant golden crown mukut, glowing golden Gada mace, sacred janeyu)",
+        ("trishul", "trident", "cobra", "serpent", "crescent moon", "damaru", "peacock feather", "bansuri flute", "elephant head"),
+    ),
+    "shiv": (
+        "Lord Shiva Mahadev (ash-smeared Kailash ascetic, third eye, crescent moon on jata hair, golden trishul & damaru, sacred serpent)",
+        ("bow and arrow", "kodanda", "peacock feather", "bansuri flute", "elephant head", "vanara tail"),
+    ),
+    "krishna": (
+        "Lord Shri Krishna (peacock feather mukut, bamboo bansuri flute, yellow pitambari silk, sapphire skin — NOT Shiva)",
+        ("lord shiva", "mahadev", "trishul", "trident", "cobra", "crescent moon", "damaru", "bow and arrow", "elephant head"),
+    ),
+    "durga": (
+        "Maa Durga Devi (radiant ten-armed Goddess in crimson & gold Banarasi silk seated atop majestic lion — female Devi portrait)",
+        ("lord shiva", "hanuman", "trishul boy", "male ascetic", "elephant head", "vanara"),
+    ),
+    "ganesh": (
+        "Lord Shri Ganesh (elephant-headed Vighnaharta deity, golden crown, modak sweet, red lotus silk, divine four arms)",
+        ("lord shiva ascetic", "vanara tail", "bow kodanda"),
+    ),
+    "vishnu": (
+        "Bhagwan Vishnu (royal azure four-armed form holding Sudarshana Chakra, golden conch Shankh, lotus & KAUMODAKI gada, Sheshnag)",
+        ("crescent moon", "damaru", "trishul", "vanara tail", "peacock feather flute"),
+    ),
+    "lakshmi": (
+        "Maa Lakshmi Devi (radiant golden Goddess seated on blooming pink lotus holding lotuses with overflowing gold coins)",
+        ("lord shiva", "trishul", "male ascetic", "elephant head", "vanara"),
+    ),
+    "saraswati": (
+        "Maa Saraswati Devi (serene Goddess in luminous white silk playing veena beside sacred white swan)",
+        ("lord shiva", "trishul", "cobra", "damaru", "lion mount", "vanara"),
+    ),
+    "surya": (
+        "Lord Surya Dev (radiant golden Sun God riding glowing seven-horse golden chariot amidst dawn rays)",
+        ("crescent moon", "damaru", "cobra", "vanara", "elephant head"),
+    ),
+    "shani": (
+        "Lord Shani Dev (majestic midnight-sapphire complexion deity with iron crown & halo — dignified cosmic justice aura)",
+        ("peacock feather", "bansuri flute", "elephant head", "vanara"),
+    ),
+    "kartikeya": (
+        "Lord Kartikeya Murugan (radiant warrior deity with peacock vahana and golden Vel spear)",
+        ("crescent moon", "damaru", "elephant head", "vanara"),
+    ),
+}
+
+
+def _deity_guide_for(deity: str) -> tuple[str, tuple[str, ...]]:
+    dl = (deity or "").lower()
+    for key, val in _DEITY_VISUAL_GUIDE.items():
+        if key in dl:
+            return val
+    return (f"{deity} divine Indian spiritual portrait", ())
+
+
+def _validate_modern_song_pack(
+    pack: dict,
+    recent_titles: list[str] | None = None,
+    expected_deity: str = "",
+) -> tuple[bool, str]:
     """Ensure automated Groq pack has complete original Hinglish lyrics, 8 unique scenes, and non-repetitive copyright-safe 3x A/B titles."""
     from groq_resilient import validate_hinglish_song_pack
     ok, msg = validate_hinglish_song_pack(pack, min_scenes=8)
@@ -254,6 +318,14 @@ def _validate_modern_song_pack(pack: dict, recent_titles: list[str] | None = Non
     tags_list = [str(x).strip() for x in (pack.get("tags") or []) if str(x).strip()]
     if len(tags_list) < 16:
         return False, f"tags count {len(tags_list)} < 16 (need 22-26 rich devotional search tags)"
+
+    if expected_deity:
+        guide_str, wrong_tokens = _deity_guide_for(expected_deity)
+        for idx_s, sc in enumerate(pack.get("scenes") or []):
+            pr_low = str((sc or {}).get("prompt", "")).lower()
+            for bad_tok in wrong_tokens:
+                if bad_tok in pr_low:
+                    return False, f"scene {idx_s + 1} drifted to wrong deity attribute '{bad_tok}' instead of {expected_deity} ({guide_str[:40]})"
 
     for prev in recent_titles or []:
         for cand in [str(pack.get("title", ""))] + tv1[:3]:
@@ -338,7 +410,7 @@ def generate_groq_modern_song_pack(work_dir: Path, force_deity: str = "") -> dic
     pack = call_groq_complete_json(
         sys_prompt,
         user_prompt,
-        lambda p: _validate_modern_song_pack(p, recent_titles=recent_titles),
+        lambda p: _validate_modern_song_pack(p, recent_titles=recent_titles, expected_deity=deity),
         checkpoint_path=work_dir / "song.json",
         temperature=0.82,
         max_tokens=8192,
@@ -790,6 +862,50 @@ def _try_upscale_video_1080p(gflow_bin: str, json_stdout: str, profile: str, pro
         print(f"[veo-1080p] Kept base resolution for {clip_mp4.name} ({exc})", flush=True)
 
 
+def _try_upscale_image_2k(gflow_bin: str, json_stdout: str, profile: str, project_id: str, target_png: Path) -> bool:
+    """Upgrade a 1K Flow PNG to native Flow 2K (~2752x1536, 0 credits) via `gflow image upscale --scale 2k`."""
+    try:
+        payload = json.loads(json_stdout)
+        imgs = payload.get("images") or []
+        if not imgs:
+            return False
+        media_id = str(imgs[0].get("media_name") or "").strip()
+        eff_pid = str(payload.get("project_id") or project_id or "").strip()
+        if not media_id:
+            return False
+        up_dir = target_png.parent / "_upscale_2k"
+        up_dir.mkdir(parents=True, exist_ok=True)
+        cmd = [
+            gflow_bin, "image", "upscale", media_id,
+            "--scale", "2k",
+            "--profile", profile,
+            "--out", str(up_dir),
+            "--json",
+        ]
+        if eff_pid:
+            cmd.extend(["--project", eff_pid])
+        pause_s = random.uniform(16.0, 24.0)
+        print(f"[flow-2k] Anti-WAF wait {pause_s:.1f}s before 2K upscale ({target_png.name})...", flush=True)
+        time.sleep(pause_s)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
+        combined = (res.stdout or "") + "\n" + (res.stderr or "")
+        if any(tok in combined for tok in ("account-safety", "WafRejectionError", "PUBLIC_ERROR_UNUSUAL_ACTIVITY", "UpscaleUnavailableError")):
+            print(f"[flow-2k] Skipping upscale on {target_png.name} (Flow limit guard; local Lanczos4 2K stays crisp).", flush=True)
+            return False
+        if res.returncode == 0 and res.stdout:
+            up_data = json.loads(res.stdout)
+            up_path = Path(str(up_data.get("local_path") or up_data.get("path") or ""))
+            if up_path.exists() and up_path.stat().st_size >= 150_000:
+                import shutil
+
+                shutil.move(str(up_path), str(target_png))
+                print(f"[flow-2k] Upscaled {target_png.name} -> native Flow 2K ({target_png.stat().st_size // 1024} KB)", flush=True)
+                return True
+    except Exception as exc:
+        print(f"[flow-2k] Kept 1K base for {target_png.name} ({exc}); Lanczos4 2K handles scaling.", flush=True)
+    return False
+
+
 def generate_visual_pack(
     work_dir: Path,
     gflow_bin: str,
@@ -835,6 +951,7 @@ def generate_visual_pack(
                     "--model", "nano2",
                     "--aspect", "16:9",
                     "--out-file", str(raw_png),
+                    "--json",
                 ]
                 if shared_pid:
                     t2i_cmd.extend(["--project", shared_pid])
@@ -849,6 +966,14 @@ def generate_visual_pack(
                 combined_err = (res.stdout or "") + "\n" + (res.stderr or "")
                 hit_waf = any(tok in combined_err for tok in waf_tokens)
                 if res.returncode == 0 and raw_png.exists() and raw_png.stat().st_size >= 50_000:
+                    if idx_sc in (0, 2, 5, 6) and res.stdout:
+                        # Upscale hero thumbnail + chorus scenes natively to Flow 2K (~2752x1536, 0 credits) while keeping total requests <= 12
+                        _try_upscale_image_2k(gflow_bin, res.stdout, active_profile, shared_pid, raw_png)
+                    if not raw_png.exists():
+                        continue
+                    im_chk = cv2.imread(str(raw_png))
+                    if im_chk is not None:
+                        print(f"[nano2] {sid} downloaded -> {im_chk.shape[1]}x{im_chk.shape[0]}px ({raw_png.stat().st_size // 1024} KB)", flush=True)
                     break
                 if hit_waf:
                     alt = next((pr for pr in all_profiles if pr not in tried_profiles), None)
@@ -1087,7 +1212,7 @@ def build_promo_reel_9x16(
         browser.close()
 
     out_reel_mp4.parent.mkdir(parents=True, exist_ok=True)
-    vcodec = ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "20"] if encoder == "h264_nvenc" else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
+    vcodec = ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "17"] if encoder == "h264_nvenc" else ["-c:v", "libx264", "-preset", "faster", "-crf", "17"]
     fade_out_st = max(0.5, clip_dur - 0.8)
     # Softly blur top/bottom 9:16 ambient backdrop so baked-in 16:9 lyrics never collide behind Reel headline/CTA
     filt = (
@@ -1172,13 +1297,20 @@ def build_community_post_kit(
 
 
 def _normalize_scenes_spec(song_meta: dict) -> list[dict]:
-    """Use dynamic Groq `scenes` from song.json if structured, else map string prompts or HANUMAN_APPROVED_SCENES."""
+    """Use dynamic Groq `scenes` from song.json & enforce strict target deity iconography so wrong gods never render."""
+    deity = str(song_meta.get("deity", "Shri Hanuman")).strip()
+    guide_str, _ = _deity_guide_for(deity)
     raw_scenes = song_meta.get("scenes")
     hero_words = song_meta.get("hero_words") or ["BHAKTI", "SHAKTI", "TEJ", "VEER", "PRAN", "AMRIT", "JYOTI", "NAMAN"]
     if isinstance(raw_scenes, list) and len(raw_scenes) >= 8:
         if all(isinstance(s, dict) and s.get("prompt") for s in raw_scenes):
             norm = []
             for i, s in enumerate(raw_scenes[:8]):
+                base_p = str(s["prompt"]).strip()
+                if deity.split()[-1].lower() not in base_p.lower():
+                    base_p = f"{guide_str} — {base_p}"
+                else:
+                    base_p = f"Strict subject focus on {guide_str}: {base_p}"
                 norm.append({
                     "id": s.get("id", f"scene_{i + 1:02d}"),
                     "section": s.get("section", f"Scene {i + 1}"),
@@ -1186,7 +1318,7 @@ def _normalize_scenes_spec(song_meta: dict) -> list[dict]:
                     "hero_word": str(s.get("hero_word") or hero_words[i % len(hero_words)]).upper(),
                     "beat_shake": False,
                     "want_video": bool(s.get("want_video", i in (2, 6))),
-                    "prompt": str(s["prompt"]),
+                    "prompt": base_p,
                     "video_prompt": str(s.get("video_prompt", "Slow smooth orbital push-in through drifting mist and warm light rays, 24fps, no text")),
                 })
             return norm
@@ -1398,6 +1530,8 @@ def main() -> None:
             )
             if res.returncode != 0 or not s_out.exists():
                 raise RuntimeError(f"Single upload failed after retries: {(res.stderr or '')[-240:]}")
+            if res.stdout:
+                print(res.stdout.strip(), flush=True)
             upload_state["single"] = json.loads(s_out.read_text(encoding="utf-8"))
             upload_state_path.write_text(json.dumps(upload_state, indent=2), encoding="utf-8")
 
@@ -1427,6 +1561,8 @@ def main() -> None:
                 base_wait_s=30.0,
             )
             if res.returncode == 0 and s8_out.exists():
+                if res.stdout:
+                    print(res.stdout.strip(), flush=True)
                 upload_state["stream_8h"] = json.loads(s8_out.read_text(encoding="utf-8"))
                 upload_state_path.write_text(json.dumps(upload_state, indent=2), encoding="utf-8")
             else:
@@ -1463,6 +1599,8 @@ def main() -> None:
                 base_wait_s=20.0,
             )
             if res.returncode == 0 and sr_out.exists():
+                if res.stdout:
+                    print(res.stdout.strip(), flush=True)
                 upload_state["reel"] = json.loads(sr_out.read_text(encoding="utf-8"))
                 upload_state_path.write_text(json.dumps(upload_state, indent=2), encoding="utf-8")
             else:

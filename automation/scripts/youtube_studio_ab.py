@@ -41,6 +41,7 @@ def apply_test_and_compare(
     thumbnails: list[Path],
     work_dir: Path,
     tag: str,
+    playlists: list[str] | None = None,
 ) -> bool:
     """Open Studio video editor and configure Test & compare (3 thumbnails + 3 titles when offered)."""
     edit_url = f"https://studio.youtube.com/video/{video_id}/edit"
@@ -158,6 +159,8 @@ def apply_test_and_compare(
             continue
 
     try:
+        if playlists:
+            _ensure_playlists_in_studio(page, playlists)
         _ensure_altered_content_yes(page)
         save_btn = page.locator("#save, ytcp-button#save button").first
         if save_btn.is_visible(timeout=3000) and save_btn.is_enabled():
@@ -170,6 +173,39 @@ def apply_test_and_compare(
 
     _save_debug(page, work_dir, f"{tag}_after_save")
     return False
+
+
+def _ensure_playlists_in_studio(page, playlist_names: list[str]) -> bool:
+    """Fallback Studio playlist/Podcast selector when API upload lacked playlist OAuth permissions."""
+    wanted = [p.strip().lower() for p in playlist_names if p and p.strip()]
+    if not wanted:
+        return False
+    try:
+        pl_box = page.locator("ytcp-video-metadata-playlists, [id*='playlists-container'], ytcp-text-dropdown-trigger:has-text('Select')").first
+        if not pl_box.is_visible(timeout=1500):
+            return False
+        pl_box.scroll_into_view_if_needed()
+        pl_box.click()
+        page.wait_for_timeout(1200)
+        dlg = page.locator("ytcp-playlist-dialog, tp-yt-paper-dialog, [role='dialog']").last
+        items = dlg.locator("ytcp-checkbox-lit, tp-yt-paper-checkbox, label")
+        matched = 0
+        for idx in range(items.count()):
+            it = items.nth(idx)
+            txt = (it.inner_text(timeout=400) or "").strip().lower()
+            if any(w in txt or ("podcast" in w and "podcast" in txt) for w in wanted):
+                if it.get_attribute("aria-checked") != "true":
+                    it.click()
+                    page.wait_for_timeout(300)
+                matched += 1
+        done_b = dlg.locator("button:has-text('Done'), ytcp-button:has-text('Done')").first
+        if done_b.is_visible(timeout=1000):
+            done_b.click()
+            page.wait_for_timeout(600)
+        print(f"[studio] Playlist dialog checked {matched} matching playlists/podcast.", flush=True)
+        return matched > 0
+    except Exception:
+        return False
 
 
 def _ensure_altered_content_yes(page) -> bool:
@@ -203,6 +239,7 @@ def apply_short_related_video(
     target_video_id: str,
     target_title: str,
     work_dir: Path,
+    playlists: list[str] | None = None,
 ) -> bool:
     """Attach the full 2K Single Video under Shorts 'Related video' in YouTube Studio."""
     if not short_id or not target_video_id:
@@ -214,6 +251,8 @@ def apply_short_related_video(
     if not _is_logged_in(page):
         raise RuntimeError(f"YouTube Studio session expired/signed out on {page.url}")
 
+    if playlists:
+        _ensure_playlists_in_studio(page, playlists)
     _ensure_altered_content_yes(page)
 
     opened = False
@@ -372,7 +411,15 @@ def main() -> None:
         reel_id = args.reel_id or (up.get("reel") or {}).get("video_id", "")
 
         if args.action in ("run-all", "apply-ab"):
+            song_meta_p = work_dir / "song.json"
+            deity_name = "Bhajan"
+            if song_meta_p.exists():
+                try:
+                    deity_name = str(json.loads(song_meta_p.read_text(encoding="utf-8")).get("deity", "Bhajan")).strip()
+                except Exception:
+                    pass
             if single_id and ab1.get("thumbnails"):
+                need_pl1 = None if (up.get("single") or {}).get("playlists") else [f"{deity_name} Bhajans | Endless Tape", "Endless Tape Bhakti Podcast"]
                 ok1 = apply_test_and_compare(
                     page,
                     video_id=single_id,
@@ -380,9 +427,11 @@ def main() -> None:
                     thumbnails=[Path(t) for t in ab1.get("thumbnails", [])],
                     work_dir=work_dir,
                     tag="single",
+                    playlists=need_pl1,
                 )
                 up["single_ab_applied"] = ok1
             if stream_id and ab8.get("thumbnails"):
+                need_pl8 = None if (up.get("stream_8h") or {}).get("playlists") else ["8 Hours Non-Stop Bhakti Streams", "Endless Tape Bhakti Podcast"]
                 ok8 = apply_test_and_compare(
                     page,
                     video_id=stream_id,
@@ -390,16 +439,19 @@ def main() -> None:
                     thumbnails=[Path(t) for t in ab8.get("thumbnails", [])],
                     work_dir=work_dir,
                     tag="8h",
+                    playlists=need_pl8,
                 )
                 up["stream_8h_ab_applied"] = ok8
 
         if args.action in ("run-all", "related-video") and reel_id and single_id:
+            need_plr = None if (up.get("reel") or {}).get("playlists") else ["Endless Tape Bhakti Shorts"]
             ok_rel = apply_short_related_video(
                 page,
                 short_id=reel_id,
                 target_video_id=single_id,
                 target_title=str(ab1.get("primary_title") or ""),
                 work_dir=work_dir,
+                playlists=need_plr,
             )
             up["short_related_video_applied"] = ok_rel
 

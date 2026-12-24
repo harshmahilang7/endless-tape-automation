@@ -177,8 +177,25 @@ def _alpha_blit(canvas: np.ndarray, overlay: np.ndarray | tuple, x: int, y: int,
     roi[:] = cv2.blendLinear(src_c, roi, a_sub, np.float32(1.0) - a_sub)
 
 
+def _upscale_crisp_2k(img: np.ndarray, *, has_alpha: bool = False, min_w: int = 2688) -> np.ndarray:
+    """Upscale <2K source imagery cleanly via Lanczos4 + studio micro-clarity sharpen so 2K zoom pans stay razor-sharp."""
+    h, w = img.shape[:2]
+    if w >= min_w:
+        return img
+    scale = min_w / max(1, w)
+    nw, nh = int(round(w * scale)), int(round(h * scale))
+    up = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LANCZOS4)
+    if has_alpha and up.ndim == 3 and up.shape[2] == 4:
+        rgb = up[:, :, :3]
+        blur = cv2.GaussianBlur(rgb, (0, 0), 1.2)
+        up[:, :, :3] = cv2.addWeighted(rgb, 1.24, blur, -0.24, 0)
+        return up
+    blur = cv2.GaussianBlur(up, (0, 0), 1.25)
+    return cv2.addWeighted(up, 1.26, blur, -0.26, 0)
+
+
 def _warp_bg_subpixel(src_bgr: np.ndarray, cx_norm: float, cy_norm: float, zoom: float) -> np.ndarray:
-    """Floating-point subpixel zoom & pan into (W, H) via cv2.warpAffine (zero integer staircase jitter)."""
+    """Floating-point subpixel zoom & pan into (W, H) via bicubic warpAffine (crisp brushwork, zero blur/shake)."""
     sh, sw = src_bgr.shape[:2]
     view_w = max(32.0, (sw * 0.90) / zoom)
     view_h = max(18.0, (sh * 0.90) / zoom)
@@ -187,7 +204,7 @@ def _warp_bg_subpixel(src_bgr: np.ndarray, cx_norm: float, cy_norm: float, zoom:
     sx = W / view_w
     sy = H / view_h
     M = np.array([[sx, 0.0, -vx0 * sx], [0.0, sy, -vy0 * sy]], dtype=np.float32)
-    return cv2.warpAffine(src_bgr, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    return cv2.warpAffine(src_bgr, M, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
 
 
 def _blit_parallax_rgba(
@@ -224,10 +241,11 @@ def _blit_parallax_rgba(
     dy1 = max(dy0 + 2, min(H, int(math.ceil((min(vy1, float(by1)) - vy0) * sy))))
     tw, th = dx1 - dx0, dy1 - dy0
 
-    # Warp directly into tight output box (dx0..dx1, dy0..dy1) with exact subpixel continuity
+    # Warp directly into tight output box (dx0..dx1, dy0..dy1) with crisp bicubic subpixel continuity
     M = np.array([[sx, 0.0, -vx0 * sx - dx0], [0.0, sy, -vy0 * sy - dy0]], dtype=np.float32)
-    src_c = cv2.warpAffine(bgr, M, (tw, th), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0))
-    a_sub = cv2.warpAffine(alpha_f, M, (tw, th), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0.0)
+    src_c = cv2.warpAffine(bgr, M, (tw, th), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0))
+    a_sub = cv2.warpAffine(alpha_f, M, (tw, th), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=0.0)
+    a_sub = np.clip(a_sub, 0.0, 1.0)
     if opacity < 0.999:
         a_sub = a_sub * np.float32(opacity)
     roi = canvas[dy0:dy1, dx0:dx1]
@@ -314,6 +332,7 @@ def build_modern_video(
         if sc.get("fg_path") and Path(sc["fg_path"]).exists():
             fg_raw = cv2.imread(str(sc["fg_path"]), cv2.IMREAD_UNCHANGED)
             if fg_raw is not None and fg_raw.ndim == 3 and fg_raw.shape[2] == 4:
+                fg_raw = _upscale_crisp_2k(fg_raw, has_alpha=True)
                 fg_arr = _prep_rgba(fg_raw)
 
         prop_arrs = []
@@ -321,6 +340,7 @@ def build_modern_video(
             if Path(pp).exists():
                 pr_raw = cv2.imread(str(pp), cv2.IMREAD_UNCHANGED)
                 if pr_raw is not None and pr_raw.ndim == 3 and pr_raw.shape[2] == 4:
+                    pr_raw = _upscale_crisp_2k(pr_raw, has_alpha=True)
                     prop_arrs.append(_prep_rgba(pr_raw))
 
         if sc["type"] == "video" and Path(sc["bg_path"]).exists():
@@ -331,7 +351,7 @@ def build_modern_video(
                 if not ok:
                     break
                 vh, vw = vf.shape[:2]
-                vframes.append(vf[int(vh * 0.02):int(vh * 0.945), int(vw * 0.028):int(vw * 0.953)].copy())
+                vframes.append(_upscale_crisp_2k(vf[int(vh * 0.02):int(vh * 0.945), int(vw * 0.028):int(vw * 0.953)].copy(), min_w=2560))
             cap.release()
             if len(vframes) > 2:
                 vframes = vframes + vframes[-2:0:-1]
@@ -340,7 +360,7 @@ def build_modern_video(
             hero_rgb = _pick_scene_hero_rgb(sample_im, lay["hero"]["luma"], si_idx)
             loaded_scenes.append({"kind": "video", "frames": vframes, "fg": fg_arr, "props": prop_arrs, **sc})
         else:
-            bg_raw = cv2.imread(str(sc["bg_path"]))
+            bg_raw = _upscale_crisp_2k(cv2.imread(str(sc["bg_path"])))
             bh_n, bw_n = bg_raw.shape[:2]
             fg_alpha_combined = None
             if fg_arr is not None:
@@ -352,16 +372,17 @@ def build_modern_video(
             hero_rgb = _pick_scene_hero_rgb(bg_raw, lay["hero"]["luma"], si_idx)
 
             if fg_arr is not None:
-                # Erase foreground/prop silhouettes cleanly from bg so parallax zoom NEVER shows double-head ghosting!
-                union_m = (fg_alpha_combined > 0.08).astype(np.uint8)
-                mask_s = cv2.resize(union_m * 255, (512, 288), interpolation=cv2.INTER_NEAREST)
-                mask_s = cv2.dilate(mask_s, np.ones((15, 15), np.uint8), iterations=1)
-                bg_s = cv2.resize(bg_raw, (512, 288), interpolation=cv2.INTER_AREA)
-                inp_s = cv2.inpaint(bg_s, mask_s, 9, cv2.INPAINT_TELEA)
-                inp_s = cv2.GaussianBlur(inp_s, (19, 19), 0)
-                inp_full = cv2.resize(inp_s, (bw_n, bh_n), interpolation=cv2.INTER_LINEAR)
+                # Inpaint ONLY behind solid foreground interior (>0.42) at 1280x720 with tight 5x5 margin so ZERO blurry smudge halo bleeds outside cutout!
+                union_m = (fg_alpha_combined > 0.42).astype(np.uint8)
+                iw, ih = 1280, 720
+                mask_s = cv2.resize(union_m * 255, (iw, ih), interpolation=cv2.INTER_NEAREST)
+                mask_s = cv2.dilate(mask_s, np.ones((5, 5), np.uint8), iterations=1)
+                bg_s = cv2.resize(bg_raw, (iw, ih), interpolation=cv2.INTER_AREA)
+                inp_s = cv2.inpaint(bg_s, mask_s, 7, cv2.INPAINT_TELEA)
+                inp_s = cv2.GaussianBlur(inp_s, (5, 5), 0)
+                inp_full = cv2.resize(inp_s, (bw_n, bh_n), interpolation=cv2.INTER_CUBIC)
                 mask_full = cv2.resize(mask_s, (bw_n, bh_n), interpolation=cv2.INTER_LINEAR).astype(np.float32) * np.float32(1.0 / 255.0)
-                mask_full = cv2.GaussianBlur(mask_full, (25, 25), 0)[:, :, None]
+                mask_full = cv2.GaussianBlur(mask_full, (9, 9), 0)[:, :, None]
                 bg_raw = np.clip(inp_full.astype(np.float32) * mask_full + bg_raw.astype(np.float32) * (1.0 - mask_full), 0, 255).astype(np.uint8)
             vig_native = _vignette_array(bw_n, bh_n)
             bg_vig = np.clip(bg_raw.astype(np.float32) * vig_native, 0, 255).astype(np.uint8)
@@ -400,9 +421,9 @@ def build_modern_video(
 
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     enc_flags = (
-        ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "20", "-maxrate", "9000k", "-bufsize", "18000k"]
+        ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "17", "-maxrate", "18000k", "-bufsize", "36000k"]
         if encoder == "h264_nvenc"
-        else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
+        else ["-c:v", "libx264", "-preset", "faster", "-crf", "17", "-maxrate", "18000k", "-bufsize", "36000k"]
     )
     cmd = [
         "ffmpeg", "-y",
