@@ -4,11 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Test mode: geo_only (zero cookies, checks Google & GeoIP) or full_flow (requires IN)"
-        default: "geo_only"
+        description: "Test mode: direct_flow (GitHub native IP), geo_only (VPN IP check), or full_flow (VPN + Flow)"
+        default: "direct_flow"
         required: true
         type: choice
         options:
+          - direct_flow
           - geo_only
           - full_flow
 
@@ -23,14 +24,16 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install WireGuard
+      - name: Install WireGuard (VPN modes only)
+        if: inputs.mode != 'direct_flow'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq wireguard resolvconf >/dev/null || sudo apt-get install -y -qq wireguard openresolv >/dev/null
 
-      - name: Install gflow-cli & Chrome (full_flow only)
-        if: inputs.mode == 'full_flow'
+      - name: Install gflow-cli & Chrome
+        if: inputs.mode != 'geo_only'
         run: |
+          sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb >/dev/null
           wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
           sudo apt-get install -y -qq ./google-chrome-stable_current_amd64.deb >/dev/null || true
@@ -38,14 +41,15 @@ jobs:
           pip install --no-cache-dir -q gflow-cli>=0.120.0 playwright>=1.48.0
           playwright install chromium --with-deps >/dev/null || playwright install chromium
 
-      - name: Connect WireGuard VPN & check Google/GeoIP country (zero cookies)
+      - name: Connect WireGuard VPN & check Google/GeoIP country (VPN modes only)
+        if: inputs.mode != 'direct_flow'
         id: vpn
         env:
           INDIA_WG_CONF: ${{ secrets.INDIA_WG_CONF }}
           TEST_MODE: ${{ inputs.mode }}
         run: |
           if [ -z "$INDIA_WG_CONF" ]; then echo "::error::INDIA_WG_CONF secret is empty"; exit 1; fi
-          echo "Before VPN: $(curl -sS https://ipinfo.io/country) / $(curl -sS https://ipinfo.io/city)"
+          echo "Before VPN: $(curl -sS --max-time 10 https://ipinfo.io/country) / $(curl -sS --max-time 10 https://ipinfo.io/city)"
           umask 077
           printf '%s\n' "$INDIA_WG_CONF" | tr -d '\r' | sudo tee /etc/wireguard/wg0.conf >/dev/null
           sudo wg-quick up wg0
@@ -103,14 +107,14 @@ jobs:
           PY
 
           if [ "$TEST_MODE" = "full_flow" ]; then
-            IP_API_JSON=$(curl -sS "http://ip-api.com/json/?fields=status,countryCode")
+            IP_API_JSON=$(curl -sS --max-time 10 "http://ip-api.com/json/?fields=status,countryCode")
             COUNTRY=$(python -c "import json,sys; print(json.loads(sys.argv[1]).get('countryCode',''))" "$IP_API_JSON")
             echo "IP_API_COUNTRY=$COUNTRY"
             if [ "$COUNTRY" != "IN" ]; then echo "::error::Refusing full_flow because ip-api countryCode='$COUNTRY' != 'IN'"; exit 1; fi
           fi
 
-      - name: Restore & hydrate gflow-session (full_flow only)
-        if: inputs.mode == 'full_flow'
+      - name: Restore & hydrate gflow-session
+        if: inputs.mode != 'geo_only'
         env:
           GH_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN || secrets.GITHUB_TOKEN }}
           GFLOW_ENC_KEY: ${{ secrets.GFLOW_ENC_KEY }}
@@ -123,17 +127,17 @@ jobs:
           rm -f /tmp/gflow_linux.tgz.enc /tmp/gflow_linux.tgz
           python automation/scripts/sync_gflow_hub.py --hydrate-linux
           gflow auth status --profile iamkavyanairr || true
-          GFLOW_CLI_WIRE_READS=1 gflow credits list --json || true
+          xvfb-run -a env GFLOW_CLI_WIRE_READS=1 gflow credits list --json || true
 
-      - name: Test 0-credit nano2 image generation via Google Flow (full_flow only)
-        if: inputs.mode == 'full_flow'
+      - name: Test 0-credit nano2 image generation via Google Flow
+        if: inputs.mode != 'geo_only'
         run: |
           xvfb-run -a gflow image t2i "serene golden lotus on calm temple water at dawn, 16:9 landscape" \
             --profile iamkavyanairr --model nano2 --aspect 16:9 --out-file /tmp/smoke_endless.png --json
           ls -lh /tmp/smoke_endless.png
 
       - name: Disconnect WireGuard VPN
-        if: always()
+        if: always() && inputs.mode != 'direct_flow'
         run: |
           sudo wg-quick down wg0 2>/dev/null || true
           sudo rm -f /etc/wireguard/wg0.conf || true
