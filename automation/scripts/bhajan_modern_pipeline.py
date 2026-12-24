@@ -986,14 +986,49 @@ def _center_crop_16_9_hd(img: Image.Image, target_w: int = 1920, target_h: int =
     return rgb.resize((target_w, target_h), Image.Resampling.LANCZOS)
 
 
-def _generate_fallback_scene_image(prompt: str, out_png: Path) -> bool:
-    """Generate clean 1920x1080 fallback scene image (Cloudflare Flux -> AP123/SDXL-Lightning -> Pollinations)."""
-    import requests
+def _synthesize_scene_variant(existing_pngs: list[Path], out_png: Path, variant_idx: int) -> bool:
+    """Create a distinct cinematic re-framing variant from already-generated fresh scenes when free image APIs throttle."""
+    from PIL import ImageEnhance, ImageOps
 
+    if not existing_pngs:
+        return False
+    src = existing_pngs[variant_idx % len(existing_pngs)]
+    im = Image.open(src).convert("RGB")
+    w, h = im.size
+    if variant_idx % 2 == 0:
+        im = ImageOps.mirror(im)
+    # Tight dramatic crop shifted left/center/right so each scene keeps distinct camera composition
+    crop_frac = 0.80 - 0.04 * (variant_idx % 3)
+    cw, ch = max(640, int(w * crop_frac)), max(360, int(h * crop_frac))
+    shift_mode = variant_idx % 3
+    left = 0 if shift_mode == 0 else (w - cw) if shift_mode == 1 else (w - cw) // 2
+    top = max(0, (h - ch) // 3)
+    im = im.crop((left, top, min(w, left + cw), min(h, top + ch))).resize((1920, 1080), Image.Resampling.LANCZOS)
+    im = ImageEnhance.Color(im).enhance(1.06 if variant_idx % 2 == 0 else 0.95)
+    im = ImageEnhance.Contrast(im).enhance(1.05)
+    im.save(out_png)
+    print(f"[fallback] Synthesized distinct 2K camera-reframed variant {out_png.name} from {src.name}", flush=True)
+    return True
+
+
+def _generate_fallback_scene_image(
+    prompt: str,
+    out_png: Path,
+    fallback_state: dict | None = None,
+    raw_dir: Path | None = None,
+    variant_idx: int = 0,
+) -> bool:
+    """Generate clean 1920x1080 fallback scene image (CF Flux -> SDXL-Lightning -> Pollinations -> local scene variation)."""
+    try:
+        import requests
+    except ImportError:
+        requests = None
+
+    state = fallback_state if fallback_state is not None else {}
     full_prompt = f"{prompt}, wide 16:9 landscape, ultra detailed, cinematic devotional lighting, serene"
     cf_account = os.environ.get("CF_ACCOUNT_ID", "").strip()
     cf_token = os.environ.get("CF_API_TOKEN", "").strip()
-    if cf_account and cf_token:
+    if requests is not None and cf_account and cf_token and not state.get("cf_blocked"):
         try:
             print(f"[fallback] Trying Cloudflare Flux for {out_png.name}...", flush=True)
             resp = requests.post(
@@ -1012,38 +1047,56 @@ def _generate_fallback_scene_image(prompt: str, out_png: Path) -> bool:
         except Exception as exc:
             print(f"[fallback] Cloudflare Flux skipped ({exc}); trying SDXL-Lightning...", flush=True)
 
-    try:
-        from gradio_client import Client
+    if not state.get("sdxl_blocked"):
+        try:
+            from gradio_client import Client
 
-        print(f"[fallback] Trying AP123/SDXL-Lightning (8-Step) for {out_png.name}...", flush=True)
-        hf_token = os.environ.get("HF_TOKEN") or None
-        client = Client("AP123/SDXL-Lightning", token=hf_token) if hf_token else Client("AP123/SDXL-Lightning")
-        result = client.predict(full_prompt, "8-Step", api_name="/generate_image")
-        img_path = result[0] if isinstance(result, (list, tuple)) else result
-        if isinstance(img_path, dict) and "path" in img_path:
-            img_path = img_path["path"]
-        if img_path and os.path.exists(str(img_path)):
-            _center_crop_16_9_hd(Image.open(str(img_path))).save(out_png)
-            print(f"[fallback] Saved {out_png.name} via AP123/SDXL-Lightning", flush=True)
-            return True
-    except Exception as exc:
-        print(f"[fallback] SDXL-Lightning skipped ({exc}); trying Pollinations...", flush=True)
+            print(f"[fallback] Trying AP123/SDXL-Lightning (8-Step) for {out_png.name}...", flush=True)
+            hf_token = os.environ.get("HF_TOKEN") or None
+            client = Client("AP123/SDXL-Lightning", token=hf_token) if hf_token else Client("AP123/SDXL-Lightning")
+            result = client.predict(full_prompt, "8-Step", api_name="/generate_image")
+            img_path = result[0] if isinstance(result, (list, tuple)) else result
+            if isinstance(img_path, dict) and "path" in img_path:
+                img_path = img_path["path"]
+            if img_path and os.path.exists(str(img_path)):
+                _center_crop_16_9_hd(Image.open(str(img_path))).save(out_png)
+                print(f"[fallback] Saved {out_png.name} via AP123/SDXL-Lightning", flush=True)
+                return True
+        except Exception as exc:
+            err_txt = str(exc)
+            print(f"[fallback] SDXL-Lightning skipped ({err_txt}); trying Pollinations...", flush=True)
+            if "ZeroGPU" in err_txt or "quota" in err_txt.lower():
+                state["sdxl_blocked"] = True
 
-    try:
+    if requests is not None and not state.get("pollinations_blocked"):
         encoded = urllib.parse.quote(f"{prompt}, cinematic devotional art, 16:9 widescreen, high detail")
-        resp = requests.get(
-            f"https://image.pollinations.ai/prompt/{encoded}?width=1280&height=780&nologo=true",
-            timeout=90,
-        )
-        resp.raise_for_status()
-        raw_img = Image.open(BytesIO(resp.content)).convert("RGB")
-        cropped = raw_img.crop((0, 0, raw_img.width, max(100, raw_img.height - 60)))
-        cropped.resize((1920, 1080), Image.Resampling.LANCZOS).save(out_png)
-        print(f"[fallback] Saved {out_png.name} via Pollinations", flush=True)
-        return True
-    except Exception as exc:
-        print(f"[fallback] Pollinations failed for {out_png.name}: {exc}", flush=True)
-        return False
+        url = f"https://image.pollinations.ai/prompt/{encoded}?width=1280&height=780&nologo=true&seed={100 + variant_idx}"
+        for attempt in range(2):
+            try:
+                if attempt > 0:
+                    time.sleep(6.0)
+                resp = requests.get(url, timeout=90)
+                if resp.status_code in (402, 429) and attempt == 0:
+                    print(f"[fallback] Pollinations HTTP {resp.status_code} on {out_png.name}; waiting 6s once...", flush=True)
+                    continue
+                resp.raise_for_status()
+                raw_img = Image.open(BytesIO(resp.content)).convert("RGB")
+                cropped = raw_img.crop((0, 0, raw_img.width, max(100, raw_img.height - 60)))
+                cropped.resize((1920, 1080), Image.Resampling.LANCZOS).save(out_png)
+                print(f"[fallback] Saved {out_png.name} via Pollinations", flush=True)
+                return True
+            except Exception as exc:
+                if attempt == 1 or "402" in str(exc):
+                    print(f"[fallback] Pollinations unavailable for {out_png.name}: {exc}", flush=True)
+                    if "402" in str(exc) or "429" in str(exc):
+                        state["pollinations_blocked"] = True
+                    break
+
+    if raw_dir is not None:
+        fresh = sorted(p for p in raw_dir.glob("scene_*.png") if p.exists() and p != out_png and p.stat().st_size >= 50_000)
+        if _synthesize_scene_variant(fresh, out_png, variant_idx):
+            return True
+    return False
 
 
 def generate_visual_pack(
@@ -1075,6 +1128,7 @@ def generate_visual_pack(
     reauth_tokens = ('"next_action": "reauth"', '"next_action":"reauth"', "auth-expired", "auth-missing", "flow-account-chooser", "Confirm it's you")
     abort_tokens = waf_tokens + reauth_tokens
     flow_blocked = False
+    fallback_state: dict = {}
 
     for idx_sc, sc in enumerate(scenes_spec):
         sid = sc["id"]
@@ -1084,7 +1138,9 @@ def generate_visual_pack(
 
         if not raw_png.exists() or raw_png.stat().st_size < 50_000:
             if flow_blocked:
-                used_fallback_img = _generate_fallback_scene_image(sc["prompt"], raw_png)
+                used_fallback_img = _generate_fallback_scene_image(
+                    sc["prompt"], raw_png, fallback_state=fallback_state, raw_dir=raw_dir, variant_idx=idx_sc
+                )
                 if not used_fallback_img:
                     raise RuntimeError(f"Fallback image generation failed on {sid} while Flow was unavailable.")
             else:
@@ -1142,7 +1198,9 @@ def generate_visual_pack(
                     )
                     flow_blocked = True
                     allow_video = False
-                    used_fallback_img = _generate_fallback_scene_image(sc["prompt"], raw_png)
+                    used_fallback_img = _generate_fallback_scene_image(
+                        sc["prompt"], raw_png, fallback_state=fallback_state, raw_dir=raw_dir, variant_idx=idx_sc
+                    )
                     if not used_fallback_img:
                         raise RuntimeError(f"Google Flow failed ({err_summary}) and visual fallback failed on {sid}.")
                     break
