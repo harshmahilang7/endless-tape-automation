@@ -36,9 +36,9 @@ def _pick_scene_hero_rgb(img_bgr: np.ndarray, bg_luma: float, scene_idx: int) ->
     mask = (hsv[:, :, 1] > 45) & (hsv[:, :, 2] > 60)
     dom_h = float(np.median(hsv[:, :, 0][mask])) * 2.0 if mask.sum() > 20 else 30.0  # 0..360 deg
 
-    # Curated distinct jewel palettes per scene mood (never identical pale yellow, never low-contrast!)
-    if bg_luma > 0.48:
-        # Bright sky/sunbeam/clouds -> deep, rich, high-saturation dark jewel/earth tones (zero black shadow needed!)
+    # Curated distinct jewel palettes per scene mood (never low-contrast dark brown on medium twilight skies!)
+    if bg_luma > 0.60:
+        # Genuinely bright sky/sunbeam/clouds -> deep, rich, high-saturation dark jewel/earth tones (zero black shadow needed!)
         dark_jewels = [
             (92, 38, 14),    # Warm Temple Bronze (sunrise mist)
             (158, 28, 18),   # Fiery Vermilion Crimson (golden flames / sunbeams)
@@ -175,6 +175,41 @@ def _alpha_blit(canvas: np.ndarray, overlay: np.ndarray | tuple, x: int, y: int,
         a_sub = a_sub * np.float32(opacity)
     roi = canvas[dy0:dy1, dx0:dx1]
     roi[:] = cv2.blendLinear(src_c, roi, a_sub, np.float32(1.0) - a_sub)
+
+
+def _detect_outer_border_box(bgr: np.ndarray) -> tuple[int, int, int, int] | None:
+    """Detect accidental uniform/light matte painting frames printed around 16:9 artwork and return tight crop box."""
+    h, w = bgr.shape[:2]
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    # Check outer margins (up to 9% on each side) for low-detail cream/matte border bands
+    max_y = max(4, int(h * 0.09))
+    max_x = max(6, int(w * 0.09))
+    row_std = gray.std(axis=1)
+    row_med = np.median(gray, axis=1)
+    col_std = gray.std(axis=0)
+    col_med = np.median(gray, axis=0)
+
+    def _edge_cut(stds: np.ndarray, meds: np.ndarray, limit: int, from_end: bool) -> int:
+        seq = range(limit) if not from_end else range(len(stds) - 1, len(stds) - 1 - limit, -1)
+        cut = 0
+        for step_i, idx in enumerate(seq):
+            if stds[idx] < 20.0 and (meds[idx] > 185.0 or meds[idx] < 16.0):
+                cut = step_i + 1
+            else:
+                break
+        return cut
+
+    y0 = _edge_cut(row_std, row_med, max_y, False)
+    y1_cut = _edge_cut(row_std, row_med, max_y, True)
+    x0 = _edge_cut(col_std, col_med, max_x, False)
+    x1_cut = _edge_cut(col_std, col_med, max_x, True)
+    if max(y0, y1_cut, x0, x1_cut) < 8:
+        return None
+    ny0, ny1 = y0 + 2, h - y1_cut - 2
+    nx0, nx1 = x0 + 2, w - x1_cut - 2
+    if (ny1 - ny0) < int(h * 0.78) or (nx1 - nx0) < int(w * 0.78):
+        return None
+    return nx0, ny0, nx1, ny1
 
 
 def _upscale_crisp_2k(img: np.ndarray, *, has_alpha: bool = False, min_w: int = 2688) -> np.ndarray:
@@ -360,7 +395,20 @@ def build_modern_video(
             hero_rgb = _pick_scene_hero_rgb(sample_im, lay["hero"]["luma"], si_idx)
             loaded_scenes.append({"kind": "video", "frames": vframes, "fg": fg_arr, "props": prop_arrs, **sc})
         else:
-            bg_raw = _upscale_crisp_2k(cv2.imread(str(sc["bg_path"])))
+            bg_img = cv2.imread(str(sc["bg_path"]))
+            crop_box = _detect_outer_border_box(bg_img)
+            if crop_box is not None:
+                cx0, cy0, cx1, cy1 = crop_box
+                bg_img = bg_img[cy0:cy1, cx0:cx1]
+                if sc.get("fg_path") and Path(sc["fg_path"]).exists():
+                    fg_raw2 = cv2.imread(str(sc["fg_path"]), cv2.IMREAD_UNCHANGED)
+                    if fg_raw2 is not None and fg_raw2.ndim == 3 and fg_raw2.shape[2] == 4:
+                        fh2, fw2 = fg_raw2.shape[:2]
+                        bh2, bw2 = cv2.imread(str(sc["bg_path"])).shape[:2]
+                        fx0, fy0 = int(round(cx0 * fw2 / max(1, bw2))), int(round(cy0 * fh2 / max(1, bh2)))
+                        fx1, fy1 = int(round(cx1 * fw2 / max(1, bw2))), int(round(cy1 * fh2 / max(1, bh2)))
+                        fg_arr = _prep_rgba(_upscale_crisp_2k(fg_raw2[fy0:fy1, fx0:fx1], has_alpha=True))
+            bg_raw = _upscale_crisp_2k(bg_img)
             bh_n, bw_n = bg_raw.shape[:2]
             fg_alpha_combined = None
             if fg_arr is not None:
@@ -371,8 +419,9 @@ def build_modern_video(
             lay = analyze_video_scene_layout(bg_raw, sc["hero_word"], fg_alpha_combined)
             hero_rgb = _pick_scene_hero_rgb(bg_raw, lay["hero"]["luma"], si_idx)
 
-            if fg_arr is not None:
-                # Inpaint ONLY behind solid foreground interior (>0.42) at 1280x720 with tight 5x5 margin so ZERO blurry smudge halo bleeds outside cutout!
+            is_single_cutout = bool(sc.get("is_single_image_cutout", True)) and not prop_arrs
+            if fg_arr is not None and not is_single_cutout:
+                # Only inpaint background when Flow actually separated independent prop layers; single-image cutouts lock 1:1 with ZERO bg blur!
                 union_m = (fg_alpha_combined > 0.42).astype(np.uint8)
                 iw, ih = 1280, 720
                 mask_s = cv2.resize(union_m * 255, (iw, ih), interpolation=cv2.INTER_NEAREST)
@@ -386,7 +435,7 @@ def build_modern_video(
                 bg_raw = np.clip(inp_full.astype(np.float32) * mask_full + bg_raw.astype(np.float32) * (1.0 - mask_full), 0, 255).astype(np.uint8)
             vig_native = _vignette_array(bw_n, bh_n)
             bg_vig = np.clip(bg_raw.astype(np.float32) * vig_native, 0, 255).astype(np.uint8)
-            loaded_scenes.append({"kind": "image", "bg": bg_vig, "fg": fg_arr, "props": prop_arrs, **sc})
+            loaded_scenes.append({"kind": "image", "bg": bg_vig, "fg": fg_arr, "props": prop_arrs, "lock_fg": is_single_cutout, **sc})
 
         scene_layouts.append(lay)
         hero_colors_rgb.append(hero_rgb)
@@ -402,7 +451,7 @@ def build_modern_video(
     for i in range(n_scenes):
         hl = scene_layouts[i]["hero"]
         max_px = int(round((hl["x1"] - hl["x0"]) * W))
-        render_jobs.append((scenes_manifest[i]["hero_word"], hero_colors_rgb[i], True, max(420, max_px), hl["align"], hl["font_px"], bool(hl["luma"] > 0.48)))
+        render_jobs.append((scenes_manifest[i]["hero_word"], hero_colors_rgb[i], True, max(420, max_px), hl["align"], hl["font_px"], bool(hl["luma"] > 0.60)))
 
     ev_scene_idx: list[int] = []
     for ev in lyric_events:
@@ -485,14 +534,17 @@ def build_modern_video(
             if hl["behind_fg"]:
                 _blit_hero_banner()
 
-            # Layer 3: Cohesive Foreground Layer (subpixel warp, gentle 2% depth ratio to prevent ridge seams)
+            # Layer 3: Cohesive Foreground Layer (locked 1:1 on single cutouts for ZERO blur halos; gentle parallax on true Flow layers)
             if sc.get("fg") is not None:
-                _blit_parallax_rgba(
-                    frame, sc["fg"], cx_norm, cy_norm, bg_zoom * 1.022,
-                    (cx_norm - 0.5) * 0.008,
-                    (cy_norm - 0.5) * 0.008,
-                    opacity=1.0,
-                )
+                if sc.get("lock_fg"):
+                    _blit_parallax_rgba(frame, sc["fg"], cx_norm, cy_norm, bg_zoom, 0.0, 0.0, opacity=1.0)
+                else:
+                    _blit_parallax_rgba(
+                        frame, sc["fg"], cx_norm, cy_norm, bg_zoom * 1.022,
+                        (cx_norm - 0.5) * 0.008,
+                        (cy_norm - 0.5) * 0.008,
+                        opacity=1.0,
+                    )
 
             # Layer 3b: Independent Transparent RGBA Props (smooth steady parallax, ZERO oscillation shake!)
             for pi, pr in enumerate(sc.get("props") or []):

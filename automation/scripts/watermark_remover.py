@@ -68,15 +68,15 @@ def remove_gemini_watermark_array(img_bgr: np.ndarray) -> np.ndarray:
     outer = patch[tpl < t_max * 0.04].mean(axis=0)
     core = patch[tpl > t_max * 0.65].mean(axis=0)
     core_tpl = float(tpl[tpl > t_max * 0.65].mean())
-    alpha_peak = float(np.clip(((core - outer) / np.maximum(255.0 - outer, 1.0)).mean(), 0.05, 0.95))
+    alpha_peak = float(np.clip(((core - outer) / np.maximum(255.0 - outer, 1.0)).mean(), 0.14, 0.96))
     gain = alpha_peak / max(core_tpl, 0.01)
 
-    a = np.where(tpl < t_max * 0.02, 0.0, np.minimum(tpl * gain, 0.95))[:, :, None]
+    a = np.where(tpl < t_max * 0.02, 0.0, np.minimum(tpl * gain, 0.96))[:, :, None]
     cleaned = np.clip(np.round((patch - a * 255.0) / (1.0 - a)), 0, 255).astype(np.uint8)
 
-    rim = ((tpl >= t_max * 0.015) & (tpl <= t_max * 0.35)).astype(np.uint8) * 255
+    rim = ((tpl >= t_max * 0.015) & (tpl <= t_max * 0.48)).astype(np.uint8) * 255
     rim = cv2.dilate(rim, np.ones((3, 3), np.uint8), iterations=1)
-    cleaned = cv2.inpaint(cleaned, rim, 3, cv2.INPAINT_TELEA)
+    cleaned = cv2.inpaint(cleaned, rim, 4, cv2.INPAINT_TELEA)
 
     out = img_bgr.copy()
     out[py0:py1, px0:px1] = cleaned

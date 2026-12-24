@@ -207,16 +207,16 @@ def _collect_local_title_history(exclude_dir: Path) -> list[str]:
 
 _DEITY_VISUAL_GUIDE: dict[str, tuple[str, tuple[str, ...]]] = {
     "ram": (
-        "Lord Shri Ram (royal sapphire-azure complexion, golden crown mukut, bow Kodanda & quiver of arrows, saffron dhoti, Vaishnava tilak)",
-        ("lord shiva", "mahadev", "trishul", "trident", "cobra", "serpent", "crescent moon", "damaru", "peacock feather", "bansuri flute", "elephant head"),
+        "Lord Shri Ram (royal sapphire-azure complexion, golden crown mukut, bow Kodanda & quiver of arrows, saffron dhoti, Vaishnava tilak, full-bleed borderless canvas)",
+        ("lord shiva", "mahadev", "trishul", "trident", "cobra", "serpent", "crescent moon", "damaru", "peacock feather", "bansuri flute", "elephant head", "mahabharat", "arjun", "kurukshetra", "chariot"),
     ),
     "hanuman": (
-        "Lord Shri Hanuman (mighty Vanara hero with tail, radiant golden crown mukut, glowing golden Gada mace, sacred janeyu)",
-        ("trishul", "trident", "cobra", "serpent", "crescent moon", "damaru", "peacock feather", "bansuri flute", "elephant head"),
+        "Lord Shri Hanuman (mighty Vanara hero with tail, radiant golden crown mukut, glowing golden Gada mace, sacred janeyu, full-bleed borderless canvas)",
+        ("trishul", "trident", "cobra", "serpent", "crescent moon", "damaru", "peacock feather", "bansuri flute", "elephant head", "mahabharat", "arjun", "kurukshetra", "chariot"),
     ),
     "shiv": (
-        "Lord Shiva Mahadev (ash-smeared Kailash ascetic, third eye, crescent moon on jata hair, golden trishul & damaru, sacred serpent)",
-        ("bow and arrow", "kodanda", "peacock feather", "bansuri flute", "elephant head", "vanara tail"),
+        "Lord Shiva Mahadev (ash-smeared Kailash ascetic, third eye, crescent moon on jata hair, golden trishul & damaru, sacred serpent, full-bleed borderless canvas)",
+        ("bow and arrow", "kodanda", "peacock feather", "bansuri flute", "elephant head", "vanara tail", "mahabharat", "arjun", "chariot"),
     ),
     "krishna": (
         "Lord Shri Krishna (peacock feather mukut, bamboo bansuri flute, yellow pitambari silk, sapphire skin — NOT Shiva)",
@@ -819,9 +819,19 @@ def _extract_local_foreground_rgba(clean_png: Path, out_fg_png: Path) -> Path | 
     alpha = arr[:, :, 3]
     # Clean stray faint edge dust & feather smoothly so hero text behind deity never shows dark fringes
     alpha = np.where(alpha < 18, 0, alpha).astype(np.uint8)
-    alpha = cv2.GaussianBlur(alpha, (7, 7), 0)
+    alpha = cv2.GaussianBlur(alpha, (5, 5), 0)
     opaque_frac = float((alpha > 24).mean())
-    if not (0.04 <= opaque_frac <= 0.78):
+    if not (0.04 <= opaque_frac <= 0.72):
+        return None
+    # Reject scattered architectural/tree/cloud grabs (only accept cohesive deity/hero silhouettes!)
+    n_lbl, _, stats, _ = cv2.connectedComponentsWithStats((alpha > 64).astype(np.uint8), connectivity=8)
+    if n_lbl <= 1:
+        return None
+    areas = sorted((int(stats[cid, cv2.CC_STAT_AREA]) for cid in range(1, n_lbl)), reverse=True)
+    total_fg_px = sum(areas)
+    if total_fg_px < 0.04 * arr.shape[0] * arr.shape[1]:
+        return None
+    if areas[0] / max(1, total_fg_px) < 0.52:
         return None
     arr[:, :, 3] = alpha
     out_fg_png.parent.mkdir(parents=True, exist_ok=True)
@@ -1098,12 +1108,14 @@ def generate_visual_pack(
                 entry["type"] = "layered"
                 entry["fg_path"] = str(fg_out)
                 entry["prop_paths"] = prop_paths
+                entry["is_single_image_cutout"] = False
         if entry["fg_path"] is None:
-            local_fg = merged_fg if merged_fg.exists() else _extract_local_foreground_rgba(clean_png, merged_fg)
+            local_fg = _extract_local_foreground_rgba(clean_png, merged_fg)
             if local_fg and local_fg.exists():
                 entry["type"] = "layered"
                 entry["fg_path"] = str(local_fg)
-                print(f"[2.5d-rgba] Generated local transparent foreground -> {local_fg.name}", flush=True)
+                entry["is_single_image_cutout"] = True
+                print(f"[2.5d-rgba] Generated crisp deity cutout mask -> {local_fg.name}", flush=True)
 
         manifest.append(entry)
 
@@ -1311,6 +1323,8 @@ def _normalize_scenes_spec(song_meta: dict) -> list[dict]:
                     base_p = f"{guide_str} — {base_p}"
                 else:
                     base_p = f"Strict subject focus on {guide_str}: {base_p}"
+                if "borderless" not in base_p.lower():
+                    base_p += ", full-bleed edge-to-edge borderless painting with NO decorative picture frame or outer margin border"
                 norm.append({
                     "id": s.get("id", f"scene_{i + 1:02d}"),
                     "section": s.get("section", f"Scene {i + 1}"),
