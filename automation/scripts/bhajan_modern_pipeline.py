@@ -2,7 +2,7 @@
 
 Orchestrates:
   1. Flow credit check with explicit threshold: `credits > 50` -> up to 2 `veo-lite` i2v clips;
-     `credits <= 50` -> 0-credit `nano2` images + `gflow image layers` RGBA splits only.
+     `credits <= 50` -> 0-credit `nano2` base images only (safe zero-retry mode; pass `--with-layers` on paid Google AI plans for `gflow image layers`).
   2. Clean watermark removal (reverse alpha-blend via watermark_remover.py) BEFORE layer/video use.
   3. Foreground subject RGBA layer merging from `gflow image layers` so giant `Impact` Hinglish
      display words float BEHIND the separated subject with true 2.5D Z-depth parallax.
@@ -532,8 +532,9 @@ def generate_visual_pack(
     allow_video: bool,
     max_video_clips: int = 2,
     images_only: bool = False,
+    allow_layers: bool = False,
 ) -> list[dict]:
-    """Generate 0-credit nano2 scenes, strip Gemini sparkles, split RGBA layers, and i2v hero clips if credits > 50."""
+    """Generate 0-credit nano2 base scenes, strip Gemini sparkles, optional RGBA layers, and i2v hero clips if credits > 50."""
     raw_dir = work_dir / "scenes_raw"
     clean_dir = work_dir / "scenes_clean"
     layers_root = work_dir / "scenes_layers"
@@ -543,13 +544,16 @@ def generate_visual_pack(
 
     manifest: list[dict] = []
     vid_count = 0
+    layers_enabled = allow_layers
 
-    for sc in scenes_spec:
+    for idx_sc, sc in enumerate(scenes_spec):
         sid = sc["id"]
         raw_png = raw_dir / f"{sid}.png"
         clean_png = clean_dir / f"{sid}_clean.png"
 
         if not raw_png.exists() or raw_png.stat().st_size < 50_000:
+            if idx_sc > 0:
+                time.sleep(4.0)
             print(f"[nano2] Generating {sid} (0 credits)...", flush=True)
             res = _run_with_backoff(
                 [
@@ -635,13 +639,13 @@ def generate_visual_pack(
                 manifest.append(entry)
                 continue
 
-        # 0-Veo-credit RGBA layer separation (reuse existing raw layer PNGs if already extracted!)
+        # Optional RGBA layer separation (only when explicitly enabled on supported paid plans)
         sc_layer_dir = layers_root / sid
         merged_fg = layers_root / f"{sid}_fg.png"
         existing_raw_layers = list(sc_layer_dir.glob("layer_*_fg*.png")) if sc_layer_dir.exists() else []
-        if not existing_raw_layers:
-            print(f"[layers] Separating foreground RGBA for {sid} (0 Veo credits)...", flush=True)
-            _run_with_backoff(
+        if layers_enabled and not existing_raw_layers:
+            print(f"[layers] Separating foreground RGBA for {sid}...", flush=True)
+            layer_res = _run_with_backoff(
                 [
                     gflow_bin, "image", "layers", str(clean_png),
                     "--profile", profile,
@@ -649,9 +653,14 @@ def generate_visual_pack(
                     "--json",
                 ],
                 label=f"gflow layers {sid}",
-                max_attempts=3,
-                base_wait_s=20.0,
+                max_attempts=2,
+                base_wait_s=15.0,
+                abort_on_substrings=("configuration", "paid", "Upgrade", "eligibility"),
             )
+            layer_err = (layer_res.stdout or "") + "\n" + (layer_res.stderr or "")
+            if layer_res.returncode != 0 and any(tok in layer_err for tok in ("configuration", "paid", "Upgrade", "eligibility")):
+                print("[layers] Paid layer extraction unsupported on this account; sticking cleanly to nano2 base images.", flush=True)
+                layers_enabled = False
             existing_raw_layers = list(sc_layer_dir.glob("layer_*_fg*.png")) if sc_layer_dir.exists() else []
         if existing_raw_layers:
             fg_out, prop_paths = merge_foreground_layers(sc_layer_dir, merged_fg, clean_png)
@@ -879,6 +888,7 @@ def main() -> None:
     parser.add_argument("--deity", default="", help="Optional deity override when --auto-groq is set")
     parser.add_argument("--build-8h", action="store_true", help="Also assemble 8-hour (28800s) 2K stream MP4")
     parser.add_argument("--build-reel", action="store_true", help="Also assemble 9:16 vertical promotional Reel / YouTube Short")
+    parser.add_argument("--with-layers", action="store_true", help="Enable paid-plan gflow image layers RGBA extraction (off by default to avoid retries on nano2)")
     parser.add_argument("--upload", action="store_true", help="Schedule Single (+48h), Promo Short (+50h) & 8-Hour (+96h) uploads to YouTube")
     args = parser.parse_args()
 
@@ -926,7 +936,7 @@ def main() -> None:
     if args.stage in ("all", "motion"):
         active_prof, credits = resolve_flow_profile_and_credits(gflow_bin, args.profile)
         allow_video = credits > VIDEO_MIN_CREDITS
-        print(f"[pipeline] Profile='{active_prof}' credits={credits} | threshold>{VIDEO_MIN_CREDITS} -> video={'ENABLED (veo-lite)' if allow_video else 'DISABLED (0-credit nano2 + layers)'}")
+        print(f"[pipeline] Profile='{active_prof}' credits={credits} | threshold>{VIDEO_MIN_CREDITS} -> video={'ENABLED (veo-lite)' if allow_video else 'DISABLED (pure 0-credit nano2 base images)'}")
         manifest = generate_visual_pack(
             work_dir=work_dir,
             gflow_bin=gflow_bin,
@@ -934,7 +944,8 @@ def main() -> None:
             scenes_spec=scenes_spec,
             allow_video=allow_video,
             max_video_clips=2,
-            images_only=False,
+            images_only=not (allow_video or args.with_layers),
+            allow_layers=args.with_layers,
         )
         manifest_json.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         gc.collect()
