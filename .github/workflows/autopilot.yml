@@ -1,7 +1,7 @@
 name: Stories of God Autopilot
 
 on:
-  # Daily schedule intentionally disabled so Endless Tape runs strictly 1x/day via modern_bhajan_pipeline.yml (02:19 UTC / 7:49 AM IST).
+  # Daily schedule intentionally disabled so Endless Tape runs strictly 1x/day via modern_bhajan_pipeline.yml (01:17 UTC / 6:47 AM IST).
   # Trigger this workflow manually anytime via workflow_dispatch without colliding with daily bots.
   workflow_dispatch:
     inputs:
