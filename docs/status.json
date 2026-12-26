@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T20:27:21.210806+00:00",
+  "generated_at": "2026-12-26T00:23:47.709050+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,39 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 123,
+      "total_count": 125,
       "runs": [
+        {
+          "id": 51870342284,
+          "run_number": 15,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2026-12-26T00:23:21Z",
+          "updated_at": "2026-12-26T00:23:36Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51870342284"
+        },
+        {
+          "id": 51843466086,
+          "run_number": 70,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T20:27:23Z",
+          "updated_at": "2026-12-25T20:28:22Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51843466086"
+        },
         {
           "id": 51843344699,
           "run_number": 14,
           "name": "Refresh Dashboard Snapshot",
           "event": "schedule",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2026-12-25T20:26:18Z",
-          "updated_at": "2026-12-25T20:26:30Z",
+          "updated_at": "2026-12-25T20:27:26Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51843344699"
         },
         {
@@ -1086,28 +1108,6 @@
           "created_at": "2026-12-23T11:19:40Z",
           "updated_at": "2026-12-23T11:20:33Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51319333898"
-        },
-        {
-          "id": 51316445772,
-          "run_number": 14,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T11:04:41Z",
-          "updated_at": "2026-12-23T11:05:34Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51316445772"
-        },
-        {
-          "id": 51280029157,
-          "run_number": 13,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T07:50:44Z",
-          "updated_at": "2026-12-23T07:51:32Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51280029157"
         }
       ]
     },
@@ -1117,8 +1117,41 @@
       "repo": "harshmahilang7/systemupdate-bot",
       "model": "nano2 (0 cr) / Flux",
       "fallback": "Cloudflare Flux",
-      "total_count": 165,
+      "total_count": 168,
       "runs": [
+        {
+          "id": 51862621839,
+          "run_number": 167,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T23:13:32Z",
+          "updated_at": "2026-12-25T23:13:42Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51862621839"
+        },
+        {
+          "id": 51859655921,
+          "run_number": 166,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T22:47:20Z",
+          "updated_at": "2026-12-25T22:47:33Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51859655921"
+        },
+        {
+          "id": 51854424990,
+          "run_number": 165,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T22:01:42Z",
+          "updated_at": "2026-12-25T22:01:51Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51854424990"
+        },
         {
           "id": 51821418195,
           "run_number": 164,
@@ -2185,39 +2218,6 @@
           "created_at": "2026-12-16T05:10:31Z",
           "updated_at": "2026-12-16T05:24:55Z",
           "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49724187527"
-        },
-        {
-          "id": 49584863494,
-          "run_number": 68,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-15T16:06:52Z",
-          "updated_at": "2026-12-15T16:06:58Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49584863494"
-        },
-        {
-          "id": 49575334445,
-          "run_number": 67,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-15T15:24:05Z",
-          "updated_at": "2026-12-15T15:24:11Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49575334445"
-        },
-        {
-          "id": 49569630800,
-          "run_number": 66,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-15T14:58:23Z",
-          "updated_at": "2026-12-15T15:18:01Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49569630800"
         }
       ]
     },
@@ -2822,5 +2822,66 @@
       "message": "init lock.json"
     }
   ],
-  "outputs": []
+  "outputs": [
+    {
+      "bot": "System Update Bot",
+      "title": "OpenAI ends Intel Mac support for ChatGPT and Codex",
+      "date": "2026-12-25T05:47:30",
+      "url": "https://systemupdate.in/ios-updates/openai-intel-mac-support-cutoff/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "How to Disable Background Apps in Windows 11",
+      "date": "2026-12-25T02:15:54",
+      "url": "https://systemupdate.in/windows-updates/disable-background-apps-windows-11/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "How to Fix Windows 11 Start Menu Not Working – Step-by-Step Guide",
+      "date": "2026-12-24T23:45:06",
+      "url": "https://systemupdate.in/windows-updates/fix-windows-11-start-menu/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "How to Fix the Office Logout Bug on Windows",
+      "date": "2026-12-24T19:46:04",
+      "url": "https://systemupdate.in/windows-updates/office-logout-bug-fix-windows/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "Agentic Attackers’ Conversations Reveal Misconfigurations and Low-Cost",
+      "date": "2026-12-24T05:59:22",
+      "url": "https://systemupdate.in/security-news/agentic-attackers-conversations-reveal/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "How to Use iOS 27 Temporary Shared Albums to Share Holiday Photos Without",
+      "date": "2026-12-24T02:19:07",
+      "url": "https://systemupdate.in/ios-updates/ios-27-temporary-shared-albums-guide/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "How to Fix Windows Activation Error 0x803F7001 on Windows 10/11",
+      "date": "2026-12-23T23:46:22",
+      "url": "https://systemupdate.in/windows-updates/fix-windows-activation-error-0x803f7001/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "Storm-3429 Ivanti credentials breach: what it means and how to respond",
+      "date": "2026-12-23T13:09:48",
+      "url": "https://systemupdate.in/security-news/storm-3429-ivanti-credentials-breach/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "Windows 11 Insider Experimental Preview Build 28120.3816 Released",
+      "date": "2026-12-23T02:33:03",
+      "url": "https://systemupdate.in/windows-updates/windows-11-insider-experimental-preview-build/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "How to Fix Android Update Failed Error 410 on Your Device",
+      "date": "2026-12-22T23:50:21",
+      "url": "https://systemupdate.in/android-updates/fix-android-update-failed-410/"
+    }
+  ]
 }
