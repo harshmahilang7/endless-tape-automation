@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T00:23:47.709050+00:00",
+  "generated_at": "2026-12-26T06:23:49.834867+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,39 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 125,
+      "total_count": 127,
       "runs": [
+        {
+          "id": 51908776571,
+          "run_number": 16,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2026-12-26T06:23:34Z",
+          "updated_at": "2026-12-26T06:23:40Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51908776571"
+        },
+        {
+          "id": 51870390912,
+          "run_number": 71,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T00:23:49Z",
+          "updated_at": "2026-12-26T00:24:35Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51870390912"
+        },
         {
           "id": 51870342284,
           "run_number": 15,
           "name": "Refresh Dashboard Snapshot",
           "event": "schedule",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2026-12-26T00:23:21Z",
-          "updated_at": "2026-12-26T00:23:36Z",
+          "updated_at": "2026-12-26T00:23:52Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51870342284"
         },
         {
@@ -1086,28 +1108,6 @@
           "created_at": "2026-12-23T11:52:40Z",
           "updated_at": "2026-12-23T11:54:39Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51325503184"
-        },
-        {
-          "id": 51319337562,
-          "run_number": 8,
-          "name": "Stories of God Autopilot",
-          "event": "workflow_dispatch",
-          "status": "completed",
-          "conclusion": "failure",
-          "created_at": "2026-12-23T11:19:41Z",
-          "updated_at": "2026-12-23T11:27:07Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51319337562"
-        },
-        {
-          "id": 51319333898,
-          "run_number": 15,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T11:19:40Z",
-          "updated_at": "2026-12-23T11:20:33Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51319333898"
         }
       ]
     },
@@ -1117,8 +1117,41 @@
       "repo": "harshmahilang7/systemupdate-bot",
       "model": "nano2 (0 cr) / Flux",
       "fallback": "Cloudflare Flux",
-      "total_count": 168,
+      "total_count": 171,
       "runs": [
+        {
+          "id": 51884844710,
+          "run_number": 170,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T02:35:46Z",
+          "updated_at": "2026-12-26T02:35:55Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51884844710"
+        },
+        {
+          "id": 51880944866,
+          "run_number": 169,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T02:00:11Z",
+          "updated_at": "2026-12-26T02:00:32Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51880944866"
+        },
+        {
+          "id": 51875243868,
+          "run_number": 168,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T01:07:18Z",
+          "updated_at": "2026-12-26T01:19:30Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51875243868"
+        },
         {
           "id": 51862621839,
           "run_number": 167,
@@ -2185,39 +2218,6 @@
           "created_at": "2026-12-16T07:21:02Z",
           "updated_at": "2026-12-16T07:35:46Z",
           "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49742921855"
-        },
-        {
-          "id": 49738033543,
-          "run_number": 71,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-16T06:48:11Z",
-          "updated_at": "2026-12-16T06:48:18Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49738033543"
-        },
-        {
-          "id": 49731855493,
-          "run_number": 70,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-16T06:05:55Z",
-          "updated_at": "2026-12-16T06:06:01Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49731855493"
-        },
-        {
-          "id": 49724187527,
-          "run_number": 69,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-16T05:10:31Z",
-          "updated_at": "2026-12-16T05:24:55Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49724187527"
         }
       ]
     },
@@ -2825,6 +2825,12 @@
   "outputs": [
     {
       "bot": "System Update Bot",
+      "title": "Anacron Backdoor Hits Debian, Ubuntu and Kali – What to Do",
+      "date": "2026-12-26T06:49:14",
+      "url": "https://systemupdate.in/linux-updates/anacron-backdoor-debian-ubuntu-kali/"
+    },
+    {
+      "bot": "System Update Bot",
       "title": "OpenAI ends Intel Mac support for ChatGPT and Codex",
       "date": "2026-12-25T05:47:30",
       "url": "https://systemupdate.in/ios-updates/openai-intel-mac-support-cutoff/"
@@ -2876,12 +2882,6 @@
       "title": "Windows 11 Insider Experimental Preview Build 28120.3816 Released",
       "date": "2026-12-23T02:33:03",
       "url": "https://systemupdate.in/windows-updates/windows-11-insider-experimental-preview-build/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Fix Android Update Failed Error 410 on Your Device",
-      "date": "2026-12-22T23:50:21",
-      "url": "https://systemupdate.in/android-updates/fix-android-update-failed-410/"
     }
   ]
 }
