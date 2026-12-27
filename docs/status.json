@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T22:14:13.857424+00:00",
+  "generated_at": "2026-12-27T01:31:59.276865+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,39 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 134,
+      "total_count": 136,
       "runs": [
+        {
+          "id": 52038461216,
+          "run_number": 20,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2026-12-27T01:31:40Z",
+          "updated_at": "2026-12-27T01:31:49Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52038461216"
+        },
+        {
+          "id": 52016546165,
+          "run_number": 75,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T22:14:16Z",
+          "updated_at": "2026-12-26T22:15:07Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52016546165"
+        },
         {
           "id": 52016509144,
           "run_number": 19,
           "name": "Refresh Dashboard Snapshot",
           "event": "schedule",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2026-12-26T22:13:56Z",
-          "updated_at": "2026-12-26T22:14:03Z",
+          "updated_at": "2026-12-26T22:14:18Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52016509144"
         },
         {
@@ -1086,28 +1108,6 @@
           "created_at": "2026-12-23T18:05:21Z",
           "updated_at": "2026-12-23T18:06:09Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51402183366"
-        },
-        {
-          "id": 51402010799,
-          "run_number": 19,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T18:04:33Z",
-          "updated_at": "2026-12-23T18:05:19Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51402010799"
-        },
-        {
-          "id": 51375665931,
-          "run_number": 18,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T15:59:34Z",
-          "updated_at": "2026-12-23T16:02:12Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51375665931"
         }
       ]
     },
@@ -1117,8 +1117,41 @@
       "repo": "harshmahilang7/systemupdate-bot",
       "model": "nano2 (0 cr) / Flux",
       "fallback": "Cloudflare Flux",
-      "total_count": 179,
+      "total_count": 182,
       "runs": [
+        {
+          "id": 52036157958,
+          "run_number": 181,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-27T01:10:15Z",
+          "updated_at": "2026-12-27T01:10:27Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52036157958"
+        },
+        {
+          "id": 52032923400,
+          "run_number": 180,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-27T00:40:48Z",
+          "updated_at": "2026-12-27T00:54:14Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52032923400"
+        },
+        {
+          "id": 52018300289,
+          "run_number": 179,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T22:29:32Z",
+          "updated_at": "2026-12-26T22:29:53Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52018300289"
+        },
         {
           "id": 52012904992,
           "run_number": 178,
@@ -2185,39 +2218,6 @@
           "created_at": "2026-12-16T23:29:26Z",
           "updated_at": "2026-12-16T23:29:32Z",
           "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49931997857"
-        },
-        {
-          "id": 49927650258,
-          "run_number": 82,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-16T23:04:47Z",
-          "updated_at": "2026-12-16T23:04:59Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49927650258"
-        },
-        {
-          "id": 49922208227,
-          "run_number": 81,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-16T22:34:41Z",
-          "updated_at": "2026-12-16T22:34:48Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49922208227"
-        },
-        {
-          "id": 49914781409,
-          "run_number": 80,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-16T21:56:23Z",
-          "updated_at": "2026-12-16T21:56:30Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/49914781409"
         }
       ]
     },
@@ -2863,6 +2863,12 @@
   "outputs": [
     {
       "bot": "System Update Bot",
+      "title": "How to Fix Outlook Emails Going to the Other Tab",
+      "date": "2026-12-27T06:24:00",
+      "url": "https://systemupdate.in/windows-updates/outlook-emails-other-tab/"
+    },
+    {
+      "bot": "System Update Bot",
       "title": "How to Fix VLC Streaming Issues: 4 Simple Feature Tweaks",
       "date": "2026-12-27T02:41:56",
       "url": "https://systemupdate.in/tech-updates/vlc-streaming-issues-fix/"
@@ -2914,12 +2920,6 @@
       "title": "Agentic Attackers’ Conversations Reveal Misconfigurations and Low-Cost",
       "date": "2026-12-24T05:59:22",
       "url": "https://systemupdate.in/security-news/agentic-attackers-conversations-reveal/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Use iOS 27 Temporary Shared Albums to Share Holiday Photos Without",
-      "date": "2026-12-24T02:19:07",
-      "url": "https://systemupdate.in/ios-updates/ios-27-temporary-shared-albums-guide/"
     }
   ]
 }
