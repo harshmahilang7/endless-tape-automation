@@ -115,7 +115,7 @@ if not wav_out.exists() or wav_out.stat().st_size < 200_000:
         "audio_caption",
         "Modern studio Indian devotional bhajan, soulful vocals, bamboo bansuri, acoustic tabla, dholak, harmonium, manjira",
     )
-    bpm_val = max(68, min(78, int(meta.get("bpm", 74))))
+    bpm_val = max(64, min(128, int(meta.get("bpm", 78))))
 
     strategies = [
         ("float32 + RagaLoRA + LM", torch.float32, True, bool(lm_ok), False),

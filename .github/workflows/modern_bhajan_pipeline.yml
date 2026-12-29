@@ -32,6 +32,10 @@ on:
         description: 'Upload Single (+48h) and 8H (+96h) to YouTube'
         required: false
         default: 'true'
+      use_gflow:
+        description: 'Opt into Google Flow browser session for visuals (false = 2K API-first Z-Image-Turbo/FLUX.2)'
+        required: false
+        default: 'false'
 
 jobs:
   modern-hinglish-2k:
@@ -59,6 +63,7 @@ jobs:
           playwright install --with-deps chromium || playwright install chromium
 
       - name: Restore gflow session
+        if: (github.event.inputs.use_gflow || 'false') == 'true'
         env:
           GH_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN || secrets.GITHUB_TOKEN }}
           GFLOW_ENC_KEY: ${{ secrets.GFLOW_ENC_KEY }}
@@ -147,6 +152,7 @@ jobs:
           fi
 
       - name: Acquire sequential Google Flow lock (multi-bot safe)
+        if: (github.event.inputs.use_gflow || 'false') == 'true'
         env:
           GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
           GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}
@@ -155,26 +161,31 @@ jobs:
             python automation/scripts/gflow_lock.py acquire --bot endless-bhajan --reason "modern-bhajan-visuals" --ttl-minutes 15 --wait-minutes 90
           fi
 
-      - name: Stage 1 - Sync Lyrics & Generate Visuals (gflow-hub protected)
+      - name: Stage 1 - Sync Lyrics & Generate Visuals (API-first 2K / optional gflow)
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: |
-          command -v xvfb-run >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq xvfb >/dev/null)
           WDIR="${{ github.event.inputs.work_dir || 'automation/assets/modern_bhajan' }}"
           PROF="${{ github.event.inputs.profile || 'iamkavyanairr' }}"
           EXTRA_ARGS="--auto-groq"
           if [ -n "${{ github.event.inputs.deity }}" ]; then EXTRA_ARGS="$EXTRA_ARGS --deity '${{ github.event.inputs.deity }}'"; fi
-          eval xvfb-run -a env GFLOW_CLI_BROWSER_VISIBILITY=headed GFLOW_CLI_JITTER_RANGE=10-30 python -u automation/scripts/bhajan_modern_pipeline.py --work-dir "$WDIR" --profile "$PROF" --stage motion $EXTRA_ARGS
+          if [ "${{ github.event.inputs.use_gflow || 'false' }}" = "true" ]; then
+            command -v xvfb-run >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq xvfb >/dev/null)
+            eval xvfb-run -a env GFLOW_CLI_BROWSER_VISIBILITY=headed GFLOW_CLI_JITTER_RANGE=10-30 python -u automation/scripts/bhajan_modern_pipeline.py --work-dir "$WDIR" --profile "$PROF" --stage motion --use-gflow $EXTRA_ARGS
+          else
+            eval python -u automation/scripts/bhajan_modern_pipeline.py --work-dir "$WDIR" --profile "$PROF" --stage motion $EXTRA_ARGS
+          fi
 
       - name: Release Google Flow lock immediately after gflow step (5m/45m cooldown)
-        if: always()
+        if: always() && (github.event.inputs.use_gflow || 'false') == 'true'
         env:
           GFLOW_HUB_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN }}
           GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO }}

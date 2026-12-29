@@ -21,6 +21,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFont
 
 from watermark import clean_image_watermark, clean_video_watermark
+from hd_image_gen import generate_hd_image
 
 
 _FLOW_WAF_BLOCKED = False
@@ -111,9 +112,15 @@ def generate_gflow_image(
     strict: bool = True,
     profile: str = "",
 ) -> Path:
-    """Generate a 0-credit image using `gflow image t2i --model nano2` and clean watermark."""
+    """Generate a high-definition 16:9 or 9:16 scene image (API-first 2K Z-Image-Turbo / Cloudflare FLUX.2 / Qwen; gflow only if explicit/strict)."""
     global _FLOW_LAST_CALL_TS
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    use_gflow = os.environ.get("ENDLESS_USE_GFLOW") == "1"
+
+    if not use_gflow and not strict:
+        if generate_hd_image(prompt, out_path, aspect=aspect, prefer_2k=True):
+            return out_path
+
     if _FLOW_WAF_BLOCKED:
         if strict:
             raise RuntimeError("gflow WAF cooldown active; stopping further requests.")
@@ -164,7 +171,10 @@ def generate_gflow_image(
                 raise RuntimeError(f"gflow image generation failed: {exc}") from exc
             print(f"[media] Warning: gflow failed ({exc}), generating placeholder frame.")
 
-    # Fallback placeholder only when --strict-gflow is False
+    if not strict and generate_hd_image(prompt, out_path, aspect=aspect, prefer_2k=True):
+        return out_path
+
+    # Fallback placeholder only when all image providers fail and --strict-gflow is False
     w, h = (1080, 1920) if aspect == "9:16" else (1920, 1080)
     img = Image.new("RGB", (w, h), (22, 16, 36))
     draw = ImageDraw.Draw(img)

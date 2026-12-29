@@ -42,9 +42,49 @@ FESTIVAL_WINDOWS = {
 }
 
 VOCAL_MODES = [
-    "duet with expressive Indian male and female classical vocalists and warm devotional temple chorus",
-    "soulful Indian male classical vocalist with warm devotional chorus backing",
-    "sweet expressive Indian female classical vocalist with warm devotional chorus backing",
+    "duet with expressive Indian male and female classical vocalists and warm devotional chorus",
+    "soulful Indian male lead vocalist with warm devotional chorus backing",
+    "sweet expressive Indian female lead vocalist with lush acoustic choir harmony",
+]
+
+# Diverse musical arrangements so every Endless Tape track sounds fresh and memorable
+MUSICAL_STYLES = [
+    {
+        "name": "Sufi-Bhakti Acoustic Ballad",
+        "bpm_range": (72, 86),
+        "caption": "warm acoustic guitar arpeggios, expressive bamboo bansuri, deep mellow tabla, velvet vocal harmonies, lush ambient tanpura studio reverb",
+        "mood": "intimate yearning and soulful devotion",
+    },
+    {
+        "name": "High-Energy Temple Utsav Anthem",
+        "bpm_range": (104, 122),
+        "caption": "vibrant celebratory pakhawaj and dholak groove, uplifting sitar riffs, brass temple bells, resonant shankh swells, powerful devotional group chorus",
+        "mood": "ecstatic celebratory energy and victorious joy",
+    },
+    {
+        "name": "Cinematic Himalayan Orchestral Bhakti",
+        "bpm_range": (82, 96),
+        "caption": "lush Himalayan string orchestra, resonant cello and violin melody, deep reverberant frame drums, shimmering harp and soaring devotional vocals",
+        "mood": "grand, awe-inspiring cosmic majesty",
+    },
+    {
+        "name": "Meditative Lo-Fi Santoor & Bansuri",
+        "bpm_range": (68, 78),
+        "caption": "delicate Kashmiri santoor ripples, airy night bamboo bansuri, soft brushed acoustic rhythm, warm deep bass tanpura, tranquil whisper chorus",
+        "mood": "peaceful midnight contemplation and serene stillness",
+    },
+    {
+        "name": "Unplugged Piano-Harmonium Fusion",
+        "bpm_range": (74, 88),
+        "caption": "warm studio acoustic upright piano blended with classic harmonium melody, subtle cajon and gentle finger cymbals, modern unplugged devotional vocal",
+        "mood": "heartfelt modern unplugged storytelling",
+    },
+    {
+        "name": "Spirited Qawwali-Bhakti Folk Fusion",
+        "bpm_range": (94, 110),
+        "caption": "rhythmic acoustic hand-claps, emotive bowing sarangi, driving tabla-dholak folk groove, impassioned call-and-response devotional vocals",
+        "mood": "passionate trance-like devotion and joyous momentum",
+    },
 ]
 
 
@@ -54,7 +94,7 @@ def pick_todays_bhajan_spec(
     avoid_deities: list[str] | None = None,
     salt: int = 0,
 ) -> dict:
-    """Return deity, theme, vocal_style, bpm (68-84), and duration_sec (135-195) with rotation away from recent uploads."""
+    """Return deity, theme, musical style, vocal_style, bpm, and duration_sec rotating daily."""
     today = date or dt.datetime.now(IST).date()
     base_seed = seed if seed is not None else (int(today.strftime("%Y%m%d")) + int(salt))
     rng = random.Random(base_seed)
@@ -74,13 +114,20 @@ def pick_todays_bhajan_spec(
         else:
             deity, theme = rng.choice(VAAR_DEITIES[today.weekday()])
 
+    style_idx = (today.toordinal() + int(salt)) % len(MUSICAL_STYLES)
+    style = MUSICAL_STYLES[style_idx]
+    b_lo, b_hi = style["bpm_range"]
+
     return {
         "date": today.isoformat(),
         "deity": deity,
         "theme": theme,
+        "musical_style": style["name"],
+        "instrumentation": style["caption"],
+        "style_mood": style["mood"],
         "vocal_style": rng.choice(VOCAL_MODES),
-        "bpm": rng.randint(68, 84),
-        "duration_sec": rng.randint(135, 195),
+        "bpm": rng.randint(b_lo, b_hi),
+        "duration_sec": rng.randint(145, 200),
     }
 
 

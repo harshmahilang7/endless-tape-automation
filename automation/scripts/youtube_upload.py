@@ -15,6 +15,8 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
+from hd_image_gen import clean_youtube_description
+
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube",
@@ -106,7 +108,15 @@ def _attach_playlists(yt, video_id: str, playlist_names: list[str]) -> list[str]
             attached.append(name)
             print(f"[upload] Attached {video_id} -> playlist '{name}' ({pl_id})", flush=True)
         except Exception as exc:
-            print(f"[upload] Playlist attach warning for '{name}': {exc}", flush=True)
+            msg = str(exc)
+            if "insufficientPermissions" in msg or "insufficient authentication scopes" in msg.lower():
+                print(
+                    f"[upload] Playlist attach skipped for '{name}': OAuth YT_REFRESH_TOKEN lacks "
+                    "'https://www.googleapis.com/auth/youtube' scope (re-generate token with full youtube scope).",
+                    flush=True,
+                )
+            else:
+                print(f"[upload] Playlist attach warning for '{name}': {exc}", flush=True)
     return attached
 
 
@@ -170,7 +180,7 @@ def upload_package(work: Path, plan: dict, mode: str = "both", hours_ahead: int 
     if mode in ("long", "both") and (work / "final_long.mp4").exists():
         ts_file = work / "chapters_timestamps.txt"
         chapters_block = ts_file.read_text(encoding="utf-8") if ts_file.exists() else ""
-        desc = f"{plan.get('description', '')}\n\nChapters:\n{chapters_block}".strip()
+        desc = clean_youtube_description(f"{plan.get('description', '')}\n\nChapters:\n{chapters_block}")
         body = {
             "snippet": {
                 "title": plan["title"][:100],
@@ -208,7 +218,7 @@ def upload_package(work: Path, plan: dict, mode: str = "both", hours_ahead: int 
         body = {
             "snippet": {
                 "title": short["title"][:100],
-                "description": short.get("description", "")[:5000],
+                "description": clean_youtube_description(short.get("description", ""))[:5000],
                 "tags": _trim_tags(short.get("tags", []), max_count=18),
                 "categoryId": "24",
             },
@@ -261,7 +271,7 @@ def main() -> None:
         body = {
             "snippet": {
                 "title": (args.title or Path(args.video).stem)[:100],
-                "description": args.description[:5000],
+                "description": clean_youtube_description(args.description)[:5000],
                 "tags": _trim_tags([t.strip() for t in args.tags.split(",") if t.strip()]),
                 "categoryId": "10",
             },

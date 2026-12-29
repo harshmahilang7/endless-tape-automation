@@ -8,6 +8,8 @@ import os
 import urllib.request
 from pathlib import Path
 
+from hd_image_gen import clean_youtube_description
+
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -55,7 +57,7 @@ def generate_bhajan_pack(
         temperature=0.7,
         max_tokens=4096,
     )
-    pack["description"] = str(pack.get("description", ""))[:4800]
+    pack["description"] = clean_youtube_description(pack.get("description", ""))[:4800]
     pack["title"] = str(pack.get("title", f"{deity} {style} | 2K Devotional Stream"))[:98]
     return pack
 

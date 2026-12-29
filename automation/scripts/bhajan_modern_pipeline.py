@@ -39,6 +39,7 @@ REPO_ROOT = SCRIPTS_DIR.parent.parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from assemble_modern_hinglish import build_modern_video
+from hd_image_gen import clean_youtube_description, generate_hd_image
 from watermark_remover import remove_gemini_watermark_file
 
 VIDEO_MIN_CREDITS = 50
@@ -385,8 +386,11 @@ def generate_groq_modern_song_pack(work_dir: Path, force_deity: str = "") -> dic
     spec = pick_todays_bhajan_spec(avoid_deities=recent_deity_hits, salt=len(recent_titles))
     deity = force_deity.strip() or spec["deity"]
     spec["deity"] = deity
-    bpm = max(68, min(78, int(spec.get("bpm", 72))))
+    bpm = max(66, min(126, int(spec.get("bpm", 78))))
     spec["bpm"] = bpm
+    musical_style = str(spec.get("musical_style", "Modern Devotional Fusion"))
+    instrumentation = str(spec.get("instrumentation", "bamboo bansuri, acoustic guitar, warm tabla, tanpura, devotional vocal chorus"))
+    style_mood = str(spec.get("style_mood", "soulful devotion"))
 
     try:
         from brain_groq import fetch_top_winners, fetch_youtube_suggest
@@ -403,38 +407,40 @@ def generate_groq_modern_song_pack(work_dir: Path, force_deity: str = "") -> dic
 
     sys_prompt = (
         "You are an acclaimed Indian devotional music composer and YouTube strategy director for 'Endless Tape'. "
-        "Create a 100% ORIGINAL, COPYRIGHT-SAFE, NON-GENERIC Hinglish devotional release as a strict json object with ALL required keys:\n"
+        "Create a 100% ORIGINAL, COPYRIGHT-SAFE, FRESH Hinglish devotional release as a strict json object with ALL required keys:\n"
         "STRICT COPYRIGHT & ORIGINALITY MANDATE:\n"
         "- Invent a brand-new original coined Hinglish song name (2-4 poetic words, e.g. 'Pranay Naman', 'Vaayu Vega', 'Neelkanth Pukaar', 'Trishul Naad', 'Bansi Ka Jharna').\n"
         "- NEVER copy, remix, or reference existing copyrighted commercial bhajan titles, film songs, mantras used as song titles (NO 'Tum Prem Ho', 'Har Har Shambhu', 'Namo Namo', 'Hanuman Chalisa', 'Ram Siya Ram', 'O Palanhare', 'Mera Aapki Kripa Se'), OR artist/label names (T-Series, Saregama, Gulshan Kumar, Hansraj, Arijit, Jubin).\n"
-        "- NEVER use dull generic templates ('Morning Bhakti', 'Shri Ram Bhajan | Peaceful', 'Official Hinglish Lyrical 2K Video', 'Subah Ki Divya Shanti', 'Suno Dil Se'). Every title must feel vivid, emotional, unique, and clickable!\n"
+        "- NEVER use dull generic templates ('Morning Bhakti', 'Shri Ram Bhajan | Peaceful', 'Official Hinglish Lyrical 2K Video', 'Subah Ki Divya Shanti', 'Suno Dil Se') or repeat monotonous themes—create varied, memorable imagery and fresh melodies!\n"
         "REQUIRED JSON KEYS:\n"
         "0) `title`: your unique poetic original song title + emotional hook (40-85 chars, NEVER matching any recent title).\n"
-        "1) `lyrics`: a SINGLE string with 16-18 brand-new original melodic Romanized Hinglish lines separated by '\\n' and section tags [Intro], [Chorus], [Verse 1], [Instrumental], [Verse 2], [Chorus], [Outro] "
+        "1) `lyrics`: a SINGLE string with 16-18 brand-new original melodic Romanized Hinglish lines separated by real newline breaks and section tags [Intro], [Chorus], [Verse 1], [Instrumental], [Verse 2], [Chorus], [Outro] "
         "(>= 85 words, 100% newly authored imagery & rhymes, NEVER copied traditional/film lines, NEVER Devanagari script).\n"
-        "2) `audio_caption`: rich natural acoustic studio caption specifying live bamboo bansuri, harmonium, acoustic dholak/tabla, manjira, tanpura, NO synthesizer, NO electronic drums, NO noise, NO artist/song references.\n"
+        f"2) `audio_caption`: rich acoustic studio production matching '{musical_style}' at {bpm} BPM ({style_mood}) featuring {instrumentation}—vividly fresh arrangement distinct from past releases, zero artist names.\n"
         "3) `hero_words`: list of 8 distinct 1-word UPPERCASE punch words tied to your coined song story (max 11 chars).\n"
-        "4) `scenes`: list of 8 dicts: {'id': 'scene_01'..'scene_08', 'section': str, 'layout': 'left'|'right'|'center', 'hero_word': str, "
+        "4) `scenes`: list of 8 visually distinct 16:9 dicts: {'id': 'scene_01'..'scene_08', 'section': str, 'layout': 'left'|'right'|'center', 'hero_word': str, "
         "'want_video': bool (exactly 2 chorus scenes true), 'beat_shake': false, "
-        "'prompt': 'original painterly Indian epic 16:9 concept art (no actors/movies/text/watermark); for scene_01, scene_03, scene_06 ALWAYS depict a LARGE dramatic close-up / waist-up focal hero portrait of the EXACT target deity centered/right filling 60-75% of vertical height with luminous divine eyes and open uncluttered upper-left sky for typography (NEVER tiny distant figures)', "
-        "'video_prompt': 'smooth slow camera push-in, drifting embers/mist, smooth 24fps motion, no text (required if want_video is true)'}.\n"
+        "'prompt': 'vivid high-detail cinematic Indian epic digital art or twilight temple scene of the target deity with distinct background action, flowing sacred rivers, glowing brass diyas, swirling incense smoke, starry sky or golden sunrise rays, and natural dark shadow breathing space on the opposite side of layout for clean visual balance', "
+        "'video_prompt': 'smooth slow camera push-in, drifting embers/mist, smooth 24fps motion (required if want_video is true)'}.\n"
+        "   Make every one of the 8 scene prompts genuinely unique across location, camera angle, time-of-day, and atmosphere (dawn Himalayan peak, serene lotus lake reflection, glowing sanctum garbhagriha, dramatic darshan close-up, twilight river ghat aarti, celestial midnight aura, etc.). Keep descriptions affirmative and clean.\n"
         "5) `title_variants`: list of 3 COMPLETELY DIFFERENT high-CTR YouTube titles (40-92 chars each; different opening words & distinct viewer hooks: #1 poetic song hook, #2 emotional curiosity/story hook, #3 pure acoustic/devotional atmosphere hook — NEVER 3 copies of the same sentence!).\n"
         "   `title_variants_8h`: list of 3 COMPLETELY DIFFERENT 8-hour YouTube stream titles explicitly containing '8 HOURS' / '8 HOUR' / '8 Ghante' with distinct nighttime sleep / Brahma Muhurta / puja meditation angles.\n"
         "   `reel_title`: 1 intriguing <90 char YouTube Shorts title with `#Shorts` and unique deity hook (NOT 'SONG OUT NOW | ...').\n"
         "6) `thumbnail_variants`: 3 distinct clickable dicts {'headline': 1-2 unique UPPERCASE power words (each variant MUST differ from the others & NEVER generic like 'BHARAT'), 'subhead': intriguing 3-5 Hinglish hook words unique per card, 'pill': crisp 2-3 word badge}.\n"
         "   `thumbnail_variants_8h`: 3 distinct dicts {'headline': 1-2 unique UPPERCASE words, 'subhead': unique 8-Hour sleep/meditation hook, 'pill': '8 HOURS • DEEP SLEEP'|'8 HOURS • BRAHMA MUHURTA'|'8 GHANTE • AKHAND DHUN'}.\n"
-        "7) `description` (1500+ chars with hashtags + original copyright-free original music note) and `tags` (22-26 rich high-intent SEO tags blending Hinglish & English searches, acoustic instruments, meditation/puja occasions, and deity synonyms — zero competitor artist/label names)."
+        "7) `description` (1500+ chars cleanly formatted with real paragraph breaks, mood overview, listening guide, 100% original copyright-free music credit, and 8 relevant hashtags—use actual newlines, NEVER double-escaped '\\\\n') and `tags` (22-26 rich high-intent SEO tags blending Hinglish & English searches, acoustic instruments, meditation/puja occasions, and deity synonyms — zero competitor artist/label names)."
     )
-    user_prompt = f"Create today's 100% original, copyright-free devotional release for {deity} ({spec['theme']}, {spec['vocal_style']}, {bpm} BPM).{history_note}{trends_note}"
+    user_prompt = f"Create today's fresh, 100% original, copyright-free '{musical_style}' release for {deity} ({spec['theme']}, {spec['vocal_style']}, {bpm} BPM, mood: {style_mood}).{history_note}{trends_note}"
     pack = call_groq_complete_json(
         sys_prompt,
         user_prompt,
         lambda p: _validate_modern_song_pack(p, recent_titles=recent_titles, expected_deity=deity),
         checkpoint_path=work_dir / "song.json",
-        temperature=0.82,
+        temperature=0.86,
         max_tokens=8192,
     )
     merged = {**spec, **pack}
+    merged["description"] = clean_youtube_description(merged.get("description", ""))
     (work_dir / "song.json").write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding="utf-8")
     return merged
 
@@ -1053,80 +1059,17 @@ def _generate_fallback_scene_image(
     raw_dir: Path | None = None,
     variant_idx: int = 0,
 ) -> bool:
-    """Generate clean 1920x1080 fallback scene image (CF Flux -> SDXL-Lightning -> Pollinations -> local scene variation)."""
-    try:
-        import requests
-    except ImportError:
-        requests = None
-
-    state = fallback_state if fallback_state is not None else {}
-    full_prompt = f"{prompt}, wide 16:9 landscape, ultra detailed, cinematic devotional lighting, serene"
-    cf_account = os.environ.get("CF_ACCOUNT_ID", "").strip()
-    cf_token = os.environ.get("CF_API_TOKEN", "").strip()
-    if requests is not None and cf_account and cf_token and not state.get("cf_blocked"):
-        try:
-            print(f"[fallback] Trying Cloudflare Flux for {out_png.name}...", flush=True)
-            resp = requests.post(
-                f"https://api.cloudflare.com/client/v4/accounts/{cf_account}/ai/run/@cf/black-forest-labs/flux-1-schnell",
-                headers={"Authorization": f"Bearer {cf_token}"},
-                json={"prompt": full_prompt, "num_steps": 6},
-                timeout=90,
-            )
-            resp.raise_for_status()
-            b64 = resp.json().get("result", {}).get("image")
-            if b64:
-                img = Image.open(BytesIO(base64.b64decode(b64)))
-                _center_crop_16_9_hd(img).save(out_png)
-                print(f"[fallback] Saved {out_png.name} via Cloudflare Flux", flush=True)
-                return True
-        except Exception as exc:
-            print(f"[fallback] Cloudflare Flux skipped ({exc}); trying SDXL-Lightning...", flush=True)
-
-    if not state.get("sdxl_blocked"):
-        try:
-            from gradio_client import Client
-
-            print(f"[fallback] Trying AP123/SDXL-Lightning (8-Step) for {out_png.name}...", flush=True)
-            hf_token = os.environ.get("HF_TOKEN") or None
-            client = Client("AP123/SDXL-Lightning", token=hf_token) if hf_token else Client("AP123/SDXL-Lightning")
-            result = client.predict(full_prompt, "8-Step", api_name="/generate_image")
-            img_path = result[0] if isinstance(result, (list, tuple)) else result
-            if isinstance(img_path, dict) and "path" in img_path:
-                img_path = img_path["path"]
-            if img_path and os.path.exists(str(img_path)):
-                _center_crop_16_9_hd(Image.open(str(img_path))).save(out_png)
-                print(f"[fallback] Saved {out_png.name} via AP123/SDXL-Lightning", flush=True)
-                return True
-        except Exception as exc:
-            err_txt = str(exc)
-            print(f"[fallback] SDXL-Lightning skipped ({err_txt}); trying Pollinations...", flush=True)
-            if "ZeroGPU" in err_txt or "quota" in err_txt.lower():
-                state["sdxl_blocked"] = True
-
-    if requests is not None and not state.get("pollinations_blocked"):
-        encoded = urllib.parse.quote(f"{prompt}, cinematic devotional art, 16:9 widescreen, high detail")
-        url = f"https://image.pollinations.ai/prompt/{encoded}?width=1280&height=780&nologo=true&seed={100 + variant_idx}"
-        for attempt in range(2):
-            try:
-                if attempt > 0:
-                    time.sleep(6.0)
-                resp = requests.get(url, timeout=90)
-                if resp.status_code in (402, 429) and attempt == 0:
-                    print(f"[fallback] Pollinations HTTP {resp.status_code} on {out_png.name}; waiting 6s once...", flush=True)
-                    continue
-                resp.raise_for_status()
-                raw_img = Image.open(BytesIO(resp.content)).convert("RGB")
-                cropped = raw_img.crop((0, 0, raw_img.width, max(100, raw_img.height - 60)))
-                cropped.resize((1920, 1080), Image.Resampling.LANCZOS).save(out_png)
-                print(f"[fallback] Saved {out_png.name} via Pollinations", flush=True)
-                return True
-            except Exception as exc:
-                if attempt == 1 or "402" in str(exc):
-                    print(f"[fallback] Pollinations unavailable for {out_png.name}: {exc}", flush=True)
-                    if "402" in str(exc) or "429" in str(exc):
-                        state["pollinations_blocked"] = True
-                    break
-
+    """Generate clean 2K/HD 16:9 image via Z-Image-Turbo -> Cloudflare FLUX.2 -> Qwen-Image-2512 -> NIM -> legacy."""
+    st = fallback_state if fallback_state is not None else {}
+    if generate_hd_image(
+        prompt,
+        out_png,
+        aspect="16:9",
+        prefer_2k=(variant_idx in (0, 2, 5)),
+        state=st,
+        seed_offset=variant_idx,
+    ):
+        return True
     if raw_dir is not None:
         fresh = sorted(p for p in raw_dir.glob("scene_*.png") if p.exists() and p != out_png and p.stat().st_size >= 50_000)
         if _synthesize_scene_variant(fresh, out_png, variant_idx):
@@ -1143,8 +1086,9 @@ def generate_visual_pack(
     max_video_clips: int = 2,
     images_only: bool = False,
     allow_layers: bool = False,
+    use_gflow: bool = False,
 ) -> list[dict]:
-    """Generate 0-credit nano2 base scenes, strip Gemini sparkles, optional RGBA layers, and i2v hero clips if credits > 50."""
+    """Generate high-res 2K/HD scenes (API-first via Z-Image-Turbo / Cloudflare FLUX.2 / Qwen; gflow only if use_gflow=True)."""
     raw_dir = work_dir / "scenes_raw"
     clean_dir = work_dir / "scenes_clean"
     layers_root = work_dir / "scenes_layers"
@@ -1154,15 +1098,15 @@ def generate_visual_pack(
 
     manifest: list[dict] = []
     vid_count = 0
-    layers_enabled = allow_layers
+    layers_enabled = allow_layers and use_gflow
     active_profile = profile
     tried_profiles: set[str] = {profile}
-    all_profiles = [str(p.get("profile")) for p in _list_flow_profiles(gflow_bin) if p.get("profile")]
-    shared_pid = _ensure_shared_flow_project(gflow_bin, active_profile, f"EndlessTape-{work_dir.name}")
+    all_profiles = [str(p.get("profile")) for p in _list_flow_profiles(gflow_bin) if p.get("profile")] if use_gflow else []
+    shared_pid = _ensure_shared_flow_project(gflow_bin, active_profile, f"EndlessTape-{work_dir.name}") if use_gflow else ""
     waf_tokens = ("account-safety", "WafRejectionError", "PUBLIC_ERROR_UNUSUAL_ACTIVITY")
     reauth_tokens = ('"next_action": "reauth"', '"next_action":"reauth"', "auth-expired", "auth-missing", "flow-account-chooser", "Confirm it's you")
     abort_tokens = waf_tokens + reauth_tokens
-    flow_blocked = False
+    flow_blocked = not use_gflow
     fallback_state: dict = {}
 
     for idx_sc, sc in enumerate(scenes_spec):
@@ -1562,7 +1506,7 @@ def build_community_post_kit(
 
 
 def _normalize_scenes_spec(song_meta: dict) -> list[dict]:
-    """Use dynamic Groq `scenes` from song.json & enforce strict target deity iconography so wrong gods never render."""
+    """Use dynamic Groq `scenes` from song.json & craft vivid, clean visual prompts for 2K generation."""
     deity = str(song_meta.get("deity", "Shri Hanuman")).strip()
     guide_str, _ = _deity_guide_for(deity)
     raw_scenes = song_meta.get("scenes")
@@ -1572,21 +1516,26 @@ def _normalize_scenes_spec(song_meta: dict) -> list[dict]:
             norm = []
             for i, s in enumerate(raw_scenes[:8]):
                 base_p = str(s["prompt"]).strip()
+                # Strip any negative-clause prompt junk generated by older templates
+                base_p = re.sub(r"\([^)]*(?:no actors|watermark|tiny distant|typography)[^)]*\)", "", base_p, flags=re.I).strip(" ,;-")
                 if deity.split()[-1].lower() not in base_p.lower():
-                    base_p = f"{guide_str} — {base_p}"
+                    base_p = f"{guide_str} in a dramatic scenic environment: {base_p}"
+                layout = str(s.get("layout", "left"))
+                if layout == "right":
+                    base_p += ", divine figure framed cleanly on the right against serene shadowed atmospheric sky and distant glowing temple silhouettes on the left"
+                elif layout == "left":
+                    base_p += ", divine figure framed on the left against deep twilight golden temple horizon and softly lit drifting incense on the right"
                 else:
-                    base_p = f"Strict subject focus on {guide_str}: {base_p}"
-                if "borderless" not in base_p.lower():
-                    base_p += ", full-bleed edge-to-edge borderless painting with NO decorative picture frame or outer margin border"
+                    base_p += ", luminous wide 16:9 composition with rich architectural depth, shimmering light rays, and intricate surface textures"
                 norm.append({
                     "id": s.get("id", f"scene_{i + 1:02d}"),
                     "section": s.get("section", f"Scene {i + 1}"),
-                    "layout": s.get("layout", "left"),
+                    "layout": layout,
                     "hero_word": str(s.get("hero_word") or hero_words[i % len(hero_words)]).upper(),
                     "beat_shake": False,
                     "want_video": bool(s.get("want_video", i in (2, 6))),
                     "prompt": base_p,
-                    "video_prompt": str(s.get("video_prompt", "Slow smooth orbital push-in through drifting mist and warm light rays, 24fps, no text")),
+                    "video_prompt": str(s.get("video_prompt", "Slow smooth orbital push-in through drifting mist and warm light rays, 24fps")),
                 })
             return norm
     return HANUMAN_APPROVED_SCENES
@@ -1604,6 +1553,7 @@ def main() -> None:
     parser.add_argument("--build-8h", action="store_true", help="Also assemble 8-hour (28800s) 2K stream MP4")
     parser.add_argument("--build-reel", action="store_true", help="Also assemble 9:16 vertical promotional Reel / YouTube Short")
     parser.add_argument("--with-layers", action="store_true", help="Enable paid-plan gflow image layers RGBA extraction (off by default to avoid retries on nano2)")
+    parser.add_argument("--use-gflow", action="store_true", help="Opt into Google Flow browser session before API 2K generators (off by default)")
     parser.add_argument("--upload", action="store_true", help="Schedule Single (+48h), Promo Short (+50h) & 8-Hour (+96h) uploads to YouTube")
     args = parser.parse_args()
 
@@ -1636,7 +1586,9 @@ def main() -> None:
             return
 
     if args.stage == "images":
-        active_prof, _ = resolve_flow_profile_and_credits(gflow_bin, args.profile)
+        active_prof = args.profile
+        if args.use_gflow:
+            active_prof, _ = resolve_flow_profile_and_credits(gflow_bin, args.profile)
         generate_visual_pack(
             work_dir=work_dir,
             gflow_bin=gflow_bin,
@@ -1644,14 +1596,19 @@ def main() -> None:
             scenes_spec=scenes_spec,
             allow_video=False,
             images_only=True,
+            use_gflow=args.use_gflow,
         )
-        print("[pipeline] Stage 'images' complete (0 Flow credits spent).")
+        print("[pipeline] Stage 'images' complete.")
         return
 
     if args.stage in ("all", "motion"):
-        active_prof, credits = resolve_flow_profile_and_credits(gflow_bin, args.profile)
-        allow_video = credits > VIDEO_MIN_CREDITS
-        print(f"[pipeline] Profile='{active_prof}' credits={credits} | threshold>{VIDEO_MIN_CREDITS} -> video={'ENABLED (veo-lite 1080p)' if allow_video else 'DISABLED (nano2 + local 2.5D transparent layers)'}")
+        active_prof, allow_video = args.profile, False
+        if args.use_gflow:
+            active_prof, credits = resolve_flow_profile_and_credits(gflow_bin, args.profile)
+            allow_video = credits > VIDEO_MIN_CREDITS
+            print(f"[pipeline] Profile='{active_prof}' credits={credits} | threshold>{VIDEO_MIN_CREDITS} -> video={'ENABLED (veo-lite 1080p)' if allow_video else 'DISABLED'}")
+        else:
+            print("[pipeline] API-first 2K visual engine active (Z-Image-Turbo 2K -> Cloudflare FLUX.2 -> Qwen-Image-2512).", flush=True)
         manifest = generate_visual_pack(
             work_dir=work_dir,
             gflow_bin=gflow_bin,
@@ -1661,6 +1618,7 @@ def main() -> None:
             max_video_clips=2,
             images_only=False,
             allow_layers=args.with_layers,
+            use_gflow=args.use_gflow,
         )
         manifest_json.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         gc.collect()
@@ -1777,6 +1735,7 @@ def main() -> None:
         stream_8h_pls = "8 Hours Non-Stop Bhakti Streams,Endless Tape Bhakti Podcast"
         reel_pls = "Endless Tape Bhakti Shorts"
 
+        clean_single_desc = clean_youtube_description(song_meta.get("description", ab1["primary_title"]))
         if not (upload_state.get("single") or {}).get("video_id"):
             s_out = work_dir / "up_single.json"
             res = _run_with_backoff(
@@ -1784,7 +1743,7 @@ def main() -> None:
                     sys.executable, str(yt_up),
                     "--video", str(out_mp4),
                     "--title", ab1["primary_title"],
-                    "--description", song_meta.get("description", ab1["primary_title"]),
+                    "--description", clean_single_desc,
                     "--tags", tags_csv,
                     "--thumbnail", ab1["thumbnails"][0],
                     "--playlists", single_pls,
@@ -1806,10 +1765,10 @@ def main() -> None:
         out_8h = work_dir / f"{out_mp4.stem}_8h.mp4"
         if out_8h.exists() and not (upload_state.get("stream_8h") or {}).get("video_id"):
             s8_out = work_dir / "up_8h.json"
-            desc_8h = (
+            desc_8h = clean_youtube_description(
                 f"8 HOURS NON-STOP 2K STREAM | {ab8.get('primary_title', '')}\n\n"
-                f"▶ Watch Short Full Song: {single_url}\n\n"
-                + song_meta.get("description", "")
+                f"▶ Watch Full 2K Song NOW: {single_url}\n\n"
+                + clean_single_desc
             )
             res = _run_with_backoff(
                 [
@@ -1835,6 +1794,7 @@ def main() -> None:
             else:
                 print(f"[pipeline] WARNING: 8H Stream upload did not complete (rc={res.returncode}): {(res.stderr or '')[-240:]}", flush=True)
 
+        studio_state = os.environ.get("YT_STUDIO_STATE_PATH", "/tmp/yt_studio_state.json")
         if out_reel.exists() and not (upload_state.get("reel") or {}).get("video_id"):
             sr_out = work_dir / "up_reel.json"
             reel_title = str(song_meta.get("reel_title") or "").strip()
@@ -1843,11 +1803,16 @@ def main() -> None:
                 reel_title = f"{alt_hook.split('|')[0].strip()} | {deity_name} #Shorts"
             if "#shorts" not in reel_title.lower():
                 reel_title = f"{reel_title[:90].strip()} #Shorts"
-            reel_desc = (
-                f"WATCH FULL 2K SONG ▶ {single_url}\n"
-                f"8-Hour Bhakti Stream ▶ {(upload_state.get('stream_8h') or {}).get('url', '')}\n\n"
-                f"Also linked in Related Video on this Short!\n\n"
-                f"#Shorts #{song_meta.get('deity', 'Bhakti').replace(' ', '')} #EndlessTape #Bhakti #2KBhajan"
+            rel_note = (
+                "Also linked in Related Video on this Short!\n\n"
+                if Path(studio_state).exists()
+                else "Full public 2K video link is right above — tap to listen to the complete song.\n\n"
+            )
+            reel_desc = clean_youtube_description(
+                f"▶ WATCH FULL 2K VIDEO: {single_url}\n"
+                f"🕯️ 8-Hour Bhakti Stream: {(upload_state.get('stream_8h') or {}).get('url', '')}\n\n"
+                + rel_note
+                + f"#Shorts #{song_meta.get('deity', 'Bhakti').replace(' ', '')} #EndlessTape #Bhakti #2KBhajan"
             )
             res = _run_with_backoff(
                 [
