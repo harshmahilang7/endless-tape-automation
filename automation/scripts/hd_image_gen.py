@@ -23,12 +23,38 @@ from PIL import Image, ImageEnhance
 
 
 def clean_youtube_description(text: str) -> str:
-    """Unescape literal \\n sequences and normalize clean YouTube section formatting."""
-    raw = str(text or "").replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r\n", "\n").strip()
+    """Unescape literal \\n sequences, strip Markdown formatting stars, and preserve clean multi-line YouTube structure."""
+    raw = str(text or "").replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r\\n", "\n").strip()
     if not raw:
         return ""
-    lines = [ln.rstrip() for ln in raw.splitlines()]
-    cleaned = "\n".join(lines)
+    # Remove fenced code wrappers if an LLM wrapped output
+    raw = re.sub(r"^```[a-zA-Z]*\s*\n?", "", raw).rstrip("`").strip()
+    # Strip Markdown bold/italic stars and inline backticks (keep plain hashtags like #Bhajan intact)
+    raw = re.sub(r"\*\*([^\n*]+?)\*\*", r"\1", raw)
+    raw = re.sub(r"__([^\n_]+?)__", r"\1", raw)
+    raw = re.sub(r"(?<!\*)\*([^*\n]+?)\*(?!\*)", r"\1", raw)
+    raw = raw.replace("**", "")
+    raw = re.sub(r"`([^`\n]+)`", r"\1", raw)
+
+    out_lines: list[str] = []
+    for ln in raw.splitlines():
+        s = ln.rstrip()
+        # Strip Markdown '# Heading' hashes while keeping '#Hashtag' untouched
+        s = re.sub(r"^\s{0,3}#{1,6}\s+(?=\S)", "", s)
+        # Convert leading Markdown bullets '- ' or '* ' to clean vertical bullet '• '
+        s = re.sub(r"^\s*[\*\-]\s+", "• ", s)
+        # If an LLM stuffed multiple '• ' items onto one horizontal line, stack them vertically
+        if s.count(" • ") >= 2 and "• " not in s[:4]:
+            parts = [p.strip() for p in s.split(" • ") if p.strip()]
+            out_lines.extend(f"• {p}" for p in parts)
+        elif " • " in s and len(s) > 120 and "8 HOURS" not in s.upper():
+            first, *rest = [p.strip() for p in s.split(" • ") if p.strip()]
+            out_lines.append(first)
+            out_lines.extend(f"• {r}" for r in rest)
+        else:
+            out_lines.append(s)
+
+    cleaned = "\n".join(out_lines)
     # Collapse 3+ consecutive blank lines down to neat double spacing
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned.strip()
@@ -76,43 +102,68 @@ def fit_aspect_hd(img: Image.Image, aspect: str = "16:9", prefer_2k: bool = True
     return ImageEnhance.Sharpness(img).enhance(1.08)
 
 
+def _hf_token_pool() -> list[str]:
+    """Return deduplicated HF tokens, prioritizing dedicated Endless Tape token HF_TOKEN_2 first."""
+    raw: list[str] = [
+        (os.environ.get("HF_TOKEN_2") or "").strip(),
+        (os.environ.get("HF_TOKEN") or "").strip(),
+    ]
+    raw.extend(t.strip() for t in (os.environ.get("HF_TOKENS") or "").split(",") if t.strip())
+    return list(dict.fromkeys(t for t in raw if t))
+
+
+def _with_hf_token_pool(state: dict, space_id: str, runner):
+    """Run a ZeroGPU Gradio prediction across all available HF tokens cleanly on quota errors."""
+    blocked: set[tuple[str, str]] = state.setdefault("blocked_hf_tokens", set())
+    tokens: list[str | None] = _hf_token_pool() or [None]
+    for tok in tokens:
+        cache_key = tok or "__anon__"
+        if (space_id, cache_key) in blocked:
+            continue
+        ok, result, err_msg = runner(tok)
+        if ok:
+            return result
+        if err_msg and ("ZeroGPU" in err_msg or "quota" in err_msg.lower()):
+            blocked.add((space_id, cache_key))
+            continue
+        # Non-quota error: try next token once just in case, or bubble clean fallback
+        continue
+    return None
+
+
 def _try_zimage(prompt: str, out_path: Path, aspect: str, prefer_2k: bool, state: dict) -> str | None:
-    if state.get("zimage_blocked"):
-        return None
     from gradio_client import Client
 
-    hf_token = (os.environ.get("HF_TOKEN") or "").strip() or None
     if aspect == "9:16":
         presets = ["1152x2048 ( 9:16 )", "864x1536 ( 9:16 )"] if prefer_2k else ["864x1536 ( 9:16 )", "1152x2048 ( 9:16 )"]
     else:
         presets = ["2048x1152 ( 16:9 )", "1536x864 ( 16:9 )"] if prefer_2k else ["1536x864 ( 16:9 )", "2048x1152 ( 16:9 )"]
 
     for preset in presets:
-        try:
-            print(f"[hd-img] Trying Z-Image-Turbo ({preset}) for {out_path.name}...", flush=True)
-            client = Client("Tongyi-MAI/Z-Image-Turbo", token=hf_token) if hf_token else Client("Tongyi-MAI/Z-Image-Turbo")
-            res = client.predict(
-                prompt,
-                preset,
-                random.randint(1, 2_147_483_647),
-                8,
-                3.0,
-                True,
-                [],
-                api_name="/generate",
-            )
-            p = _extract_gradio_image(res)
-            if p and os.path.exists(str(p)):
-                fit_aspect_hd(Image.open(str(p)), aspect=aspect, prefer_2k=prefer_2k).save(out_path)
-                tag = f"zimage-{'2k' if '2048' in preset else 'hd'}"
-                print(f"[hd-img] Saved {out_path.name} via {tag}", flush=True)
-                return tag
-        except Exception as exc:
-            msg = str(exc)
-            print(f"[hd-img] Z-Image-Turbo ({preset}) skipped ({msg[:160]})", flush=True)
-            if "ZeroGPU" in msg or "quota" in msg.lower():
-                state["zimage_blocked"] = True
-                break
+        def _run_preset(tok: str | None) -> tuple[bool, str | None, str]:
+            try:
+                print(f"[hd-img] Trying Z-Image-Turbo ({preset}) for {out_path.name}...", flush=True)
+                client = Client("Tongyi-MAI/Z-Image-Turbo", token=tok) if tok else Client("Tongyi-MAI/Z-Image-Turbo")
+                res = client.predict(
+                    prompt, preset, random.randint(1, 2_147_483_647), 8, 3.0, True, [], api_name="/generate",
+                )
+                p = _extract_gradio_image(res)
+                if p and os.path.exists(str(p)):
+                    fit_aspect_hd(Image.open(str(p)), aspect=aspect, prefer_2k=prefer_2k).save(out_path)
+                    tag = f"zimage-{'2k' if '2048' in preset else 'hd'}"
+                    print(f"[hd-img] Saved {out_path.name} via {tag}", flush=True)
+                    return True, tag, ""
+                return False, None, "no output file"
+            except Exception as exc:
+                msg = str(exc)
+                print(f"[hd-img] Z-Image-Turbo ({preset}) skipped ({msg[:160]})", flush=True)
+                return False, None, msg
+
+        tag = _with_hf_token_pool(state, "Tongyi-MAI/Z-Image-Turbo", _run_preset)
+        if tag:
+            return tag
+        if len(state.get("blocked_hf_tokens", set())) >= len(_hf_token_pool() or [None]):
+            break
     return None
 
 
@@ -157,36 +208,29 @@ def _try_cloudflare(prompt: str, out_path: Path, aspect: str, prefer_2k: bool, s
 
 
 def _try_qwen(prompt: str, out_path: Path, aspect: str, prefer_2k: bool, state: dict) -> str | None:
-    if state.get("qwen_blocked"):
-        return None
     from gradio_client import Client
 
-    hf_token = (os.environ.get("HF_TOKEN") or "").strip() or None
     ar = "9:16" if aspect == "9:16" else "16:9"
-    try:
-        print(f"[hd-img] Trying Qwen/Qwen-Image-2512 ({ar}) for {out_path.name}...", flush=True)
-        client = Client("Qwen/Qwen-Image-2512", token=hf_token) if hf_token else Client("Qwen/Qwen-Image-2512")
-        res = client.predict(
-            prompt,
-            random.randint(1, 2_147_483_647),
-            True,
-            ar,
-            4.0,
-            28,
-            True,
-            api_name="/infer",
-        )
-        p = _extract_gradio_image(res)
-        if p and os.path.exists(str(p)):
-            fit_aspect_hd(Image.open(str(p)), aspect=aspect, prefer_2k=prefer_2k).save(out_path)
-            print(f"[hd-img] Saved {out_path.name} via qwen-2512", flush=True)
-            return "qwen-2512"
-    except Exception as exc:
-        msg = str(exc)
-        print(f"[hd-img] Qwen-Image-2512 skipped ({msg[:160]})", flush=True)
-        if "ZeroGPU" in msg or "quota" in msg.lower():
-            state["qwen_blocked"] = True
-    return None
+
+    def _run_qwen(tok: str | None) -> tuple[bool, str | None, str]:
+        try:
+            print(f"[hd-img] Trying Qwen/Qwen-Image-2512 ({ar}) for {out_path.name}...", flush=True)
+            client = Client("Qwen/Qwen-Image-2512", token=tok) if tok else Client("Qwen/Qwen-Image-2512")
+            res = client.predict(
+                prompt, random.randint(1, 2_147_483_647), True, ar, 4.0, 28, True, api_name="/infer",
+            )
+            p = _extract_gradio_image(res)
+            if p and os.path.exists(str(p)):
+                fit_aspect_hd(Image.open(str(p)), aspect=aspect, prefer_2k=prefer_2k).save(out_path)
+                print(f"[hd-img] Saved {out_path.name} via qwen-2512", flush=True)
+                return True, "qwen-2512", ""
+            return False, None, "no output file"
+        except Exception as exc:
+            msg = str(exc)
+            print(f"[hd-img] Qwen-Image-2512 skipped ({msg[:160]})", flush=True)
+            return False, None, msg
+
+    return _with_hf_token_pool(state, "Qwen/Qwen-Image-2512", _run_qwen)
 
 
 def _try_nvidia(prompt: str, out_path: Path, aspect: str, prefer_2k: bool, state: dict) -> str | None:
@@ -220,23 +264,26 @@ def _try_nvidia(prompt: str, out_path: Path, aspect: str, prefer_2k: bool, state
 
 
 def _try_legacy_fallbacks(prompt: str, out_path: Path, aspect: str, prefer_2k: bool, state: dict, seed_offset: int) -> str | None:
-    if not state.get("sdxl_blocked"):
-        try:
-            from gradio_client import Client
+    from gradio_client import Client
 
-            hf_token = (os.environ.get("HF_TOKEN") or "").strip() or None
+    def _run_sdxl(tok: str | None) -> tuple[bool, str | None, str]:
+        try:
             print(f"[hd-img] Trying fallback AP123/SDXL-Lightning for {out_path.name}...", flush=True)
-            client = Client("AP123/SDXL-Lightning", token=hf_token) if hf_token else Client("AP123/SDXL-Lightning")
+            client = Client("AP123/SDXL-Lightning", token=tok) if tok else Client("AP123/SDXL-Lightning")
             res = client.predict(prompt, "8-Step", api_name="/generate_image")
             p = _extract_gradio_image(res)
             if p and os.path.exists(str(p)):
                 fit_aspect_hd(Image.open(str(p)), aspect=aspect, prefer_2k=prefer_2k).save(out_path)
-                return "sdxl-lightning"
+                return True, "sdxl-lightning", ""
+            return False, None, "no output file"
         except Exception as exc:
             msg = str(exc)
             print(f"[hd-img] SDXL-Lightning skipped ({msg[:140]})", flush=True)
-            if "ZeroGPU" in msg or "quota" in msg.lower():
-                state["sdxl_blocked"] = True
+            return False, None, msg
+
+    sdxl_tag = _with_hf_token_pool(state, "AP123/SDXL-Lightning", _run_sdxl)
+    if sdxl_tag:
+        return sdxl_tag
 
     if not state.get("pollinations_blocked"):
         pw, ph = (864, 1536) if aspect == "9:16" else (1536, 864)

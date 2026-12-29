@@ -33,6 +33,45 @@ def _save_debug(page, work_dir: Path, name: str) -> None:
         pass
 
 
+def check_studio_restrictions(page, *, video_id: str, work_dir: Path) -> dict[str, object]:
+    """Inspect YouTube Studio editor Restrictions / Checks status before flipping private -> public."""
+    edit_url = f"https://studio.youtube.com/video/{video_id}/edit"
+    page.goto(edit_url, wait_until="domcontentloaded", timeout=60_000)
+    page.wait_for_timeout(4000)
+    if not _is_logged_in(page):
+        raise RuntimeError(f"YouTube Studio session expired/signed out on {page.url}")
+
+    body_text = ""
+    try:
+        body_text = (page.locator("body").inner_text(timeout=4000) or "")
+    except Exception:
+        pass
+    low = body_text.lower()
+    copyright_markers = (
+        "copyright claim",
+        "copyright-protected content found",
+        "includes copyrighted content",
+        "video is blocked",
+        "partially blocked",
+        "copyright strike",
+    )
+    hit = next((m for m in copyright_markers if m in low), "")
+    checking_still = ("checks will run" in low or "checking 0%" in low or "processing will begin" in low)
+    if hit:
+        _save_debug(page, work_dir, f"copyright_{video_id}")
+    print(
+        f"[studio] Restrictions check for {video_id}: copyright_issue={bool(hit)} detail={hit or ('checking' if checking_still else 'clean')}",
+        flush=True,
+    )
+    return {
+        "video_id": video_id,
+        "checked": True,
+        "has_copyright_issue": bool(hit),
+        "still_checking": bool(checking_still),
+        "detail": hit or ("checking" if checking_still else "clean"),
+    }
+
+
 def apply_test_and_compare(
     page,
     *,
@@ -284,18 +323,20 @@ def apply_short_related_video(
     try:
         dialog = page.locator("ytcp-video-picker-dialog, ytcp-dialog, tp-yt-paper-dialog, [role='dialog']").last
         s_inp = dialog.locator("input[type='search'], input[placeholder*='Search' i], input[aria-label*='Search' i], input").first
-        if s_inp.is_visible(timeout=2500):
-            s_inp.click()
-            query = (target_title.split("|")[0].strip()[:40] or target_video_id)
-            s_inp.fill(query)
-            page.keyboard.press("Enter")
-            page.wait_for_timeout(2200)
-        row = dialog.locator("ytcp-entity-card, ytcp-video-row, tp-yt-paper-item, [role='row'], [role='option']").first
-        if row.is_visible(timeout=2500):
-            row.click()
-            page.wait_for_timeout(1000)
-            picked = True
-        else:
+        queries = [target_video_id, target_title.split("|")[0].strip()[:40]]
+        for query in [q for q in queries if q]:
+            if s_inp.is_visible(timeout=2500):
+                s_inp.click()
+                s_inp.fill(query)
+                page.keyboard.press("Enter")
+                page.wait_for_timeout(2200)
+            row = dialog.locator("ytcp-entity-card, ytcp-video-row, tp-yt-paper-item, [role='row'], [role='option']").first
+            if row.is_visible(timeout=2200):
+                row.click()
+                page.wait_for_timeout(1000)
+                picked = True
+                break
+        if not picked:
             _save_debug(page, work_dir, "short_related_no_match")
     except Exception as exc:
         _save_debug(page, work_dir, "short_related_err")
@@ -376,13 +417,14 @@ def publish_community_post(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Apply YouTube Studio 3x A/B Test & Compare, Short Related Video, AI Disclosure & Community Posts.")
-    parser.add_argument("action", nargs="?", default="run-all", choices=["run-all", "apply-ab", "related-video", "publish-post"])
+    parser = argparse.ArgumentParser(description="Apply YouTube Studio 3x A/B Test & Compare, Short Related Video, Copyright Checks & Community Posts.")
+    parser.add_argument("action", nargs="?", default="run-all", choices=["run-all", "apply-ab", "related-video", "publish-post", "check-copyright"])
     parser.add_argument("--work-dir", default="automation/assets/modern_bhajan")
     parser.add_argument("--storage-state", default="/tmp/yt_studio_state.json")
     parser.add_argument("--single-id", default="", help="Optional override video ID for Single 2K")
     parser.add_argument("--stream-id", default="", help="Optional override video ID for 8H Stream")
     parser.add_argument("--reel-id", default="", help="Optional override video ID for 9:16 Short")
+    parser.add_argument("--out-json", default="", help="Optional JSON path to write check-copyright / action results")
     parser.add_argument("--headed", action="store_true")
     args = parser.parse_args()
 
@@ -455,8 +497,25 @@ def main() -> None:
             )
             up["short_related_video_applied"] = ok_rel
 
+        if args.action == "check-copyright":
+            chk_report = {}
+            for key_n, vid_c in (("single", single_id), ("stream_8h", stream_id), ("reel", reel_id)):
+                if vid_c:
+                    chk_report[key_n] = check_studio_restrictions(page, video_id=vid_c, work_dir=work_dir)
+            if args.out_json:
+                Path(args.out_json).write_text(json.dumps(chk_report, indent=2), encoding="utf-8")
+            browser.close()
+            if any((v or {}).get("has_copyright_issue") for v in chk_report.values()):
+                sys.exit(3)
+            return
+
         if args.action in ("run-all", "publish-post") and post_txt.strip() and not up.get("community_post_published"):
-            hero_t = Path((ab1.get("thumbnails") or [""])[0]) if ab1.get("thumbnails") else None
+            post_img_cands = [
+                work_dir / "community_post.jpg",
+                work_dir / "community_screenshot.jpg",
+                Path((ab1.get("thumbnails") or [""])[0]) if ab1.get("thumbnails") else Path(""),
+            ]
+            hero_t = next((p for p in post_img_cands if str(p) and p.exists()), None)
             ok_post = publish_community_post(page, post_text=post_txt, image_path=hero_t, work_dir=work_dir)
             up["community_post_published"] = ok_post
 

@@ -22,6 +22,35 @@ SCOPES = [
     "https://www.googleapis.com/auth/youtube",
 ]
 
+_DEITY_ALIAS_GROUPS: tuple[tuple[str, set[str]], ...] = (
+    ("ram", {"ram", "rama", "raghav", "raghunandan", "siyaram", "ayodhya", "janaki", "dashrath"}),
+    ("krishna", {"krishna", "kanha", "shyam", "govind", "gopal", "gopala", "murlidhar", "madhav", "keshav", "radha", "vrindavan"}),
+    ("shiv", {"shiv", "shiva", "mahadev", "bholenath", "shankar", "shambhu", "neelkanth", "rudra", "kailash"}),
+    ("hanuman", {"hanuman", "bajrangbali", "bajrang", "maruti", "pawanputra", "anjani", "sankatmochan", "mahaveer"}),
+    ("devi", {"devi", "maa", "mata", "durga", "kali", "ambey", "ambe", "bhawani", "vaishno", "navratri"}),
+    ("ganesh", {"ganesh", "ganesha", "ganpati", "vinayak", "vighnaharta"}),
+    ("vishnu", {"vishnu", "narayan", "narayana", "hari", "venkateswara", "balaji"}),
+    ("lakshmi", {"lakshmi", "laxmi", "mahalaxmi"}),
+    ("saraswati", {"saraswati", "sharda"}),
+)
+
+_STOP_PLAYLIST_WORDS = {"the", "and", "for", "with", "official", "endless", "tape", "video", "song", "songs", "music", "audio"}
+
+
+def _norm_tok(word: str) -> str:
+    w = "".join(ch for ch in word.lower() if ch.isalnum())
+    if len(w) > 4 and w.endswith("s"):
+        w = w[:-1]
+    return w
+
+
+def _deity_group_of(text: str) -> str | None:
+    toks = {_norm_tok(w) for w in text.replace("|", " ").replace("-", " ").split() if w.strip()}
+    for canon, aliases in _DEITY_ALIAS_GROUPS:
+        if toks & aliases:
+            return canon
+    return None
+
 
 def _get_youtube_client():
     cid = os.environ["YT_CLIENT_ID"]
@@ -62,8 +91,9 @@ def _find_or_create_playlist(yt, title: str, existing: list[dict] | None = None)
     for item in items:
         if item["snippet"]["title"].strip().lower() == low:
             return item["id"]
-    # Partial keyword reuse so e.g. an existing "Podcast" or deity playlist is reused instead of duplicated
-    tokens = [w for w in low.replace("|", " ").split() if len(w) >= 4 and w not in {"endless", "tape", "official"}]
+    req_deity = _deity_group_of(low)
+    tokens = [_norm_tok(w) for w in low.replace("|", " ").replace("-", " ").split()]
+    tokens = [w for w in tokens if len(w) >= 3 and w not in _STOP_PLAYLIST_WORDS]
     if "podcast" in low:
         for item in items:
             t_low = item["snippet"]["title"].strip().lower()
@@ -71,8 +101,17 @@ def _find_or_create_playlist(yt, title: str, existing: list[dict] | None = None)
                 return item["id"]
     elif tokens:
         for item in items:
-            t_low = item["snippet"]["title"].strip().lower()
-            if sum(1 for tok in tokens if tok in t_low) >= min(2, len(tokens)):
+            it_title = item["snippet"]["title"].strip()
+            t_low = it_title.lower()
+            it_deity = _deity_group_of(t_low)
+            if req_deity and it_deity and it_deity != req_deity:
+                continue
+            it_toks = {_norm_tok(w) for w in t_low.replace("|", " ").replace("-", " ").split() if w.strip()}
+            if req_deity and it_deity == req_deity:
+                # Reuse existing playlist for same deity & matching format (short / 8h / general bhajan)
+                if ("short" in low) == ("short" in t_low) and ("8 hour" in low or "8h" in low) == ("8 hour" in t_low or "8h" in t_low or "akhand" in t_low):
+                    return item["id"]
+            if sum(1 for tok in tokens if tok in it_toks) >= min(2, len(tokens)):
                 return item["id"]
     created = yt.playlists().insert(
         part="snippet,status",
@@ -85,28 +124,115 @@ def _find_or_create_playlist(yt, title: str, existing: list[dict] | None = None)
     return created["id"]
 
 
-def _attach_playlists(yt, video_id: str, playlist_names: list[str]) -> list[str]:
+def _discover_matching_existing_playlists(
+    existing: list[dict],
+    *,
+    deity: str = "",
+    kind: str = "single",
+    title: str = "",
+    tags: list[str] | None = None,
+) -> list[tuple[str, str]]:
+    """Find user-created playlists on the channel that match this video's deity or format."""
+    target_deity = _deity_group_of(f"{deity} {title}")
+    tag_toks = {_norm_tok(t) for t in (tags or []) if t}
+    matches: list[tuple[str, str]] = []
+    for item in existing:
+        pl_id = item.get("id", "")
+        pl_title = (item.get("snippet") or {}).get("title", "").strip()
+        if not pl_id or not pl_title:
+            continue
+        p_low = pl_title.lower()
+        p_deity = _deity_group_of(p_low)
+        # Never put Hanuman into an existing Shiva playlist, etc.
+        if p_deity and target_deity and p_deity != target_deity:
+            continue
+        is_pl_short = any(k in p_low for k in ("short", "shorts", "reel", "reels"))
+        is_pl_8h = any(k in p_low for k in ("8 hour", "8h", "8 ghante", "sleep", "meditation", "akhand", "non-stop", "nonstop", "deep relax"))
+        if kind == "short":
+            if is_pl_8h:
+                continue
+            if is_pl_short or (p_deity and p_deity == target_deity):
+                matches.append((pl_id, pl_title))
+        elif kind == "8h":
+            if is_pl_short:
+                continue
+            if is_pl_8h or "podcast" in p_low or (p_deity and p_deity == target_deity):
+                matches.append((pl_id, pl_title))
+        else:
+            if is_pl_short:
+                continue
+            if (p_deity and p_deity == target_deity) or "podcast" in p_low:
+                matches.append((pl_id, pl_title))
+            elif any(k in p_low for k in ("bhajan", "bhakti", "devotional", "morning", "aarti", "mantra")) and not is_pl_8h:
+                matches.append((pl_id, pl_title))
+            elif tag_toks and any(tok in {_norm_tok(w) for w in p_low.split()} for tok in tag_toks if len(tok) >= 5):
+                matches.append((pl_id, pl_title))
+    return matches
+
+
+def _insert_into_playlist_dedup(yt, pl_id: str, video_id: str, label: str) -> bool:
+    existing_items = yt.playlistItems().list(
+        part="id", playlistId=pl_id, videoId=video_id, maxResults=1
+    ).execute().get("items") or []
+    if existing_items:
+        print(f"[upload] Already in playlist '{label}' ({pl_id}) -> {video_id}", flush=True)
+        return False
+    yt.playlistItems().insert(
+        part="snippet",
+        body={"snippet": {"playlistId": pl_id, "resourceId": {"kind": "youtube#video", "videoId": video_id}}},
+    ).execute()
+    print(f"[upload] Attached {video_id} -> playlist '{label}' ({pl_id})", flush=True)
+    return True
+
+
+def _attach_playlists(
+    yt,
+    video_id: str,
+    playlist_names: list[str],
+    *,
+    deity: str = "",
+    kind: str = "single",
+    title: str = "",
+    tags: list[str] | None = None,
+) -> list[str]:
     attached: list[str] = []
     clean_names = [p.strip() for p in playlist_names if p and p.strip()]
-    if not clean_names:
-        return attached
     try:
         cache = _list_my_playlists(yt)
-    except Exception:
+    except Exception as exc:
+        msg = str(exc)
+        if "insufficientPermissions" in msg or "insufficient authentication scopes" in msg.lower():
+            print(
+                "[upload] Playlist attach skipped: OAuth YT_REFRESH_TOKEN lacks 'https://www.googleapis.com/auth/youtube' "
+                "scope (re-generate token with full youtube scope).",
+                flush=True,
+            )
+            return attached
         cache = []
+
     seen_ids: set[str] = set()
+    # First match ALL relevant pre-existing user playlists on the channel
+    for pl_id, pl_title in _discover_matching_existing_playlists(
+        cache, deity=deity, kind=kind, title=title, tags=tags
+    ):
+        if pl_id in seen_ids:
+            continue
+        seen_ids.add(pl_id)
+        try:
+            _insert_into_playlist_dedup(yt, pl_id, video_id, pl_title)
+            attached.append(pl_title)
+        except Exception as exc:
+            print(f"[upload] Existing playlist attach warning for '{pl_title}': {exc}", flush=True)
+
+    # Also ensure the requested structured playlists exist & attach
     for name in clean_names:
         try:
             pl_id = _find_or_create_playlist(yt, name, existing=cache)
             if pl_id in seen_ids:
                 continue
             seen_ids.add(pl_id)
-            yt.playlistItems().insert(
-                part="snippet",
-                body={"snippet": {"playlistId": pl_id, "resourceId": {"kind": "youtube#video", "videoId": video_id}}},
-            ).execute()
+            _insert_into_playlist_dedup(yt, pl_id, video_id, name)
             attached.append(name)
-            print(f"[upload] Attached {video_id} -> playlist '{name}' ({pl_id})", flush=True)
         except Exception as exc:
             msg = str(exc)
             if "insufficientPermissions" in msg or "insufficient authentication scopes" in msg.lower():
@@ -255,6 +381,9 @@ def main() -> None:
     parser.add_argument("--thumbnail", default="", help="Optional custom JPEG/PNG thumbnail path")
     parser.add_argument("--playlist", default="", help="Primary playlist name (or comma-separated list incl. Podcast)")
     parser.add_argument("--playlists", default="", help="Comma-separated YouTube playlist / Podcast playlist names")
+    parser.add_argument("--deity", default="", help="Deity context for matching existing channel playlists")
+    parser.add_argument("--video-kind", choices=["single", "8h", "short"], default="single", help="Release format for smart playlist matching")
+    parser.add_argument("--schedule-private", action="store_true", help="Keep video strictly private WITHOUT publishAt (for two-stage copyright-safe publishing)")
     parser.add_argument("--out-json", default="", help="Optional JSON path to save uploaded video_id and url")
     parser.add_argument("--privacy", choices=["private", "unlisted", "public"], default="private")
     args = parser.parse_args()
@@ -266,13 +395,14 @@ def main() -> None:
             "selfDeclaredMadeForKids": False,
             "containsSyntheticMedia": True,
         }
-        if args.privacy == "private":
+        if args.privacy == "private" and not args.schedule_private and args.delay_hours > 0:
             status["publishAt"] = _publish_at_iso(args.delay_hours)
+        tags_cleaned = _trim_tags([t.strip() for t in args.tags.split(",") if t.strip()])
         body = {
             "snippet": {
                 "title": (args.title or Path(args.video).stem)[:100],
                 "description": clean_youtube_description(args.description)[:5000],
-                "tags": _trim_tags([t.strip() for t in args.tags.split(",") if t.strip()]),
+                "tags": tags_cleaned,
                 "categoryId": "10",
             },
             "status": status,
@@ -294,7 +424,15 @@ def main() -> None:
                         time.sleep(10)
         pl_raw = ",".join(x for x in (args.playlist, args.playlists) if x)
         pl_names = [p.strip() for p in pl_raw.split(",") if p.strip()]
-        attached_pls = _attach_playlists(yt, vid, pl_names)
+        attached_pls = _attach_playlists(
+            yt,
+            vid,
+            pl_names,
+            deity=args.deity,
+            kind=args.video_kind,
+            title=args.title or "",
+            tags=tags_cleaned,
+        )
         out_info = {
             "video_id": vid,
             "url": f"https://www.youtube.com/watch?v={vid}",

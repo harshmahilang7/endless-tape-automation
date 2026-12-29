@@ -113,9 +113,14 @@ if not wav_out.exists() or wav_out.stat().st_size < 200_000:
     out_dir.mkdir(parents=True, exist_ok=True)
     caption_txt = meta.get(
         "audio_caption",
-        "Modern studio Indian devotional bhajan, soulful vocals, bamboo bansuri, acoustic tabla, dholak, harmonium, manjira",
+        "Classic soulful Indian devotional bhajan, serene vocal alap, bamboo bansuri, warm acoustic tabla, soft dholak, harmonium, tanpura",
     )
-    bpm_val = max(64, min(128, int(meta.get("bpm", 78))))
+    if "no rock drums" not in caption_txt.lower():
+        caption_txt = (
+            caption_txt.rstrip(" .")
+            + ", classic expressive Indian devotional playback singing, calm opening alap, mellow acoustic tabla and soft dholak, bansuri flute, strictly no rap, no rock drums, no pop-rock beat, no EDM"
+        )
+    bpm_val = max(66, min(82, int(meta.get("bpm", 75))))
 
     strategies = [
         ("float32 + RagaLoRA + LM", torch.float32, True, bool(lm_ok), False),

@@ -29,13 +29,20 @@ on:
         required: false
         default: 'false'
       upload:
-        description: 'Upload Single (+48h) and 8H (+96h) to YouTube'
+        description: 'Upload Single, 8H Stream, and Short to YouTube (saved Private first for copyright soak)'
         required: false
         default: 'true'
+      initial_privacy:
+        description: 'Initial upload privacy (private = queue for publish_and_link copyright gate; public = publish Single immediately)'
+        required: false
+        default: 'private'
       use_gflow:
         description: 'Opt into Google Flow browser session for visuals (false = 2K API-first Z-Image-Turbo/FLUX.2)'
         required: false
         default: 'false'
+
+permissions:
+  contents: write
 
 jobs:
   modern-hinglish-2k:
@@ -168,6 +175,7 @@ jobs:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_TOKEN_2: ${{ secrets.HF_TOKEN_2 }}
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
@@ -208,10 +216,23 @@ jobs:
           PROF="${{ github.event.inputs.profile || 'endless-tape' }}"
           BUILD_8H="${{ github.event.inputs.build_8h || 'true' }}"
           DO_UPLOAD="${{ github.event.inputs.upload || 'true' }}"
-          R_ARGS="--stage render --build-reel"
+          INIT_PRIV="${{ github.event.inputs.initial_privacy || 'private' }}"
+          R_ARGS="--stage render --build-reel --initial-privacy $INIT_PRIV"
           if [ "$BUILD_8H" = "true" ]; then R_ARGS="$R_ARGS --build-8h"; fi
           if [ "$DO_UPLOAD" = "true" ]; then R_ARGS="$R_ARGS --upload"; fi
           python -u automation/scripts/bhajan_modern_pipeline.py --work-dir "$WDIR" --profile "$PROF" --encoder libx264 $R_ARGS
+
+      - name: Queue private release state for publish_and_link workflow
+        if: (github.event.inputs.upload || 'true') == 'true'
+        run: |
+          if [ -n "$(git status --porcelain automation/state)" ]; then
+            git config user.name "Endless Tape Bot"
+            git config user.email "bot@endlesstape.local"
+            git add automation/state
+            git commit -m "chore(state): queue private release for publish_and_link [skip ci]"
+            git pull --rebase origin main || true
+            git push origin HEAD:main
+          fi
 
       - name: Upload community kit & thumbnails artifact
         if: always()

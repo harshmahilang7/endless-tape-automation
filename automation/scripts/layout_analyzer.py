@@ -141,6 +141,64 @@ def _box_stats(
     }
 
 
+def detect_subject_anchors(
+    bg_bgr: np.ndarray,
+    fg_alpha: np.ndarray | None = None,
+) -> dict[str, Any]:
+    """Detect face/head/crown vs feet anchors so camera pans preserve faces unless lyrics cue feet."""
+    h, w = bg_bgr.shape[:2]
+    face_cx, face_cy, head_top, feet_cy, has_face = 0.50, 0.30, 0.14, 0.78, False
+
+    try:
+        gray = cv2.cvtColor(bg_bgr, cv2.COLOR_BGR2GRAY)
+        for xml_name in ("haarcascade_frontalface_default.xml", "haarcascade_profileface.xml"):
+            cas_path = Path(cv2.data.haarcascades) / xml_name
+            if not cas_path.exists():
+                continue
+            clf = cv2.CascadeClassifier(str(cas_path))
+            if clf.empty():
+                continue
+            faces = clf.detectMultiScale(gray, scaleFactor=1.12, minNeighbors=5, minSize=(max(32, w // 22), max(32, h // 18)))
+            if len(faces) > 0:
+                # Pick highest-confidence / upper prominent face
+                fx, fy, fw, fh = max(faces, key=lambda r: (r[2] * r[3]) - (r[1] * 2.0))
+                face_cx = max(0.24, min(0.76, (fx + 0.50 * fw) / max(1, w)))
+                # Aim slightly above eye-line to keep sacred crown / mukut inside upper safe zone
+                face_cy = max(0.18, min(0.44, (fy + 0.32 * fh) / max(1, h)))
+                head_top = max(0.02, min(0.32, (fy - 0.55 * fh) / max(1, h)))
+                has_face = True
+                break
+    except Exception:
+        pass
+
+    try:
+        fg_occ, _, _, _ = compute_scene_maps(bg_bgr, fg_alpha)
+        bin_fg = (fg_occ > 0.36).astype(np.uint8)
+        n_lbl, _, stats, _ = cv2.connectedComponentsWithStats(bin_fg, connectivity=8)
+        cands = []
+        for cid in range(1, n_lbl):
+            cx, cy, cw, ch, area = stats[cid]
+            if area >= 40 and ch >= int(0.18 * _AH):
+                cands.append((cx / _AW, cy / _AH, (cx + cw) / _AW, (cy + ch) / _AH, area))
+        if cands:
+            sx0, sy0, sx1, sy1, _ = max(cands, key=lambda t: t[4])
+            if not has_face:
+                face_cx = max(0.25, min(0.75, 0.5 * (sx0 + sx1)))
+                face_cy = max(0.20, min(0.42, sy0 + 0.24 * max(0.12, sy1 - sy0)))
+                head_top = max(0.02, sy0 - 0.04)
+            feet_cy = max(0.62, min(0.84, sy0 + 0.80 * max(0.15, sy1 - sy0)))
+    except Exception:
+        pass
+
+    return {
+        "face_cx": float(face_cx),
+        "face_cy": float(face_cy),
+        "head_top": float(head_top),
+        "feet_cy": float(feet_cy),
+        "has_face": bool(has_face),
+    }
+
+
 def _overlaps(a: tuple[float, float, float, float], b: tuple[float, float, float, float], pad: float = 0.02) -> bool:
     ax0, ay0, ax1, ay1 = a
     bx0, by0, bx1, by1 = b

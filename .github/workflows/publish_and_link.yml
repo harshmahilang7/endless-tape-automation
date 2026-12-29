@@ -1,0 +1,94 @@
+name: Copyright-Safe Publisher, Shorts Linker & Community Poster
+
+on:
+  schedule:
+    - cron: '17 */3 * * *' # Every 3 hours: check private queue -> copyright gate -> publish/schedule -> link Shorts Related Video -> Community Post
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: 'Optional specific release_id from automation/state/pending_releases.json'
+        required: false
+        default: ''
+      min_soak_minutes:
+        description: 'Minimum minutes to wait in Private before publishing (default 90m for Content ID scan)'
+        required: false
+        default: '90'
+      force_publish_now:
+        description: 'Bypass soak/schedule timers and publish clean videos immediately (true/false)'
+        required: false
+        default: 'false'
+      dry_run:
+        description: 'Inspect only without modifying YouTube visibility (true/false)'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: write
+
+jobs:
+  publish-and-link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install -U pip -q
+          pip install -q google-api-python-client google-auth google-auth-oauthlib requests playwright
+          python -m playwright install chromium --with-deps >/dev/null 2>&1 || true
+
+      - name: Restore optional YouTube Studio session (for Shorts Related Video, 3x A/B, Copyright Checks & Community Posts)
+        env:
+          GH_TOKEN: ${{ secrets.GFLOW_HUB_TOKEN || secrets.GITHUB_TOKEN }}
+          YT_STUDIO_ENC_KEY: ${{ secrets.YT_STUDIO_ENC_KEY || secrets.GFLOW_ENC_KEY }}
+          GFLOW_HUB_REPO: ${{ vars.GFLOW_HUB_REPO || 'harshmahilang7/gflow-hub' }}
+        run: |
+          if [ -z "$YT_STUDIO_ENC_KEY" ]; then
+            echo "[studio] No YT_STUDIO_ENC_KEY set; Studio-only steps deferred until session is configured."
+            exit 0
+          fi
+          if gh release download yt-studio-session --repo "$GFLOW_HUB_REPO" -p "yt_studio_state.json.enc" -D /tmp 2>/dev/null; then
+            openssl enc -aes-256-cbc -d -pbkdf2 -in /tmp/yt_studio_state.json.enc -out /tmp/yt_studio_state.json -pass env:YT_STUDIO_ENC_KEY
+            chmod 600 /tmp/yt_studio_state.json
+            echo "YT_STUDIO_STATE_PATH=/tmp/yt_studio_state.json" >> "$GITHUB_ENV"
+            echo "[studio] Restored YouTube Studio Playwright session."
+          else
+            echo "[studio] Optional yt-studio-session not uploaded yet in $GFLOW_HUB_REPO (API copyright-soak + publish + playlists still run)."
+          fi
+
+      - name: Check Copyright Status, Sync Playlists, Publish/Schedule Videos & Link Shorts/Community Post
+        env:
+          PYTHONPATH: ${{ github.workspace }}/automation/scripts
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: |
+          EXTRA=""
+          if [ -n "${{ github.event.inputs.release_id }}" ]; then
+            EXTRA="$EXTRA --release-id '${{ github.event.inputs.release_id }}'"
+          fi
+          if [ "${{ github.event.inputs.force_publish_now || 'false' }}" = "true" ]; then
+            EXTRA="$EXTRA --force-publish-now"
+          fi
+          if [ "${{ github.event.inputs.dry_run || 'false' }}" = "true" ]; then
+            EXTRA="$EXTRA --dry-run"
+          fi
+          SOAK="${{ github.event.inputs.min_soak_minutes || '90' }}"
+          eval python -u automation/scripts/publish_and_link.py --min-soak-minutes "$SOAK" $EXTRA
+
+      - name: Persist updated release queue state
+        if: always() && (github.event.inputs.dry_run || 'false') != 'true'
+        run: |
+          if [ -n "$(git status --porcelain automation/state)" ]; then
+            git config user.name "Endless Tape Bot"
+            git config user.email "bot@endlesstape.local"
+            git add automation/state
+            git commit -m "chore(state): update publish_and_link queue [skip ci]"
+            git pull --rebase origin main || true
+            git push origin HEAD:main
+          fi

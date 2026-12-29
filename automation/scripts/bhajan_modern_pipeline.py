@@ -168,6 +168,7 @@ _COPYRIGHT_OR_CLICHE_BANS = (
 _GENERIC_TITLE_PATTERNS = (
     "morning bhakti", "official hinglish lyrical 2k video", "devotional anthem",
     "subah ki divya shanti", "suno dil se", "modern devotional 2k master",
+    "bhakti ki lehar", "nayi roshni", "sargam ki lehar",
 )
 _TITLE_STOPWORDS = {
     "the", "a", "an", "in", "of", "to", "for", "with", "and", "or", "on", "ki", "ke",
@@ -299,14 +300,32 @@ def _validate_modern_song_pack(
         if banned in all_text_check:
             return False, f"copyright/banned reference '{banned}' detected; regenerate 100% original IP"
 
+    _tutorial_re = re.compile(r"^(?:how\s+(?:to|this|these|you|we|my)|why\s+(?:this|you|we|every)|top\s+\d+|secret\s+to)\b")
+    for single_fld in ("title", "reel_title"):
+        s_val = str(pack.get(single_fld, "")).strip()
+        if s_val and _tutorial_re.search(s_val.lower()):
+            return False, f"{single_fld} looks like a 'How to / How This' blog headline instead of a devotional song title"
+
     for group_name, grp in (("single", tv1[:3]), ("8h", tv8[:3])):
         for idx, t in enumerate(grp):
             if len(t) < 28 or len(t) > 98:
                 return False, f"{group_name} title_variants[{idx}] length {len(t)} outside 28..98 chars"
             t_low = t.lower()
+            if _tutorial_re.search(t_low):
+                return False, f"{group_name} title_variants[{idx}] uses banned 'How to / How This' style phrasing"
             for pat in _GENERIC_TITLE_PATTERNS:
                 if t_low.startswith(pat) or pat in t_low:
                     return False, f"{group_name} title_variants[{idx}] uses generic cliche '{pat}'"
+
+    raw_desc = str(pack.get("description", "")).replace("\\n", "\n")
+    if "**" in raw_desc or re.search(r"(?m)(?<!\*)\*[^*\n]{2,40}\*(?!\*)", raw_desc):
+        return False, "description contains Markdown **bold**/*italic* stars; use plain-text headings without asterisks"
+    for bad_hdr in ("mood overview", "listening guide", "production credits", "why this track?"):
+        if bad_hdr in raw_desc.lower():
+            return False, f"description reuses banned boilerplate heading '{bad_hdr}'"
+    non_empty_lines = [ln.strip() for ln in raw_desc.splitlines() if ln.strip()]
+    if len(non_empty_lines) < 5:
+        return False, f"description must have vertical multi-line formatting (>= 5 separate lines, got {len(non_empty_lines)})"
         for i in range(3):
             for j in range(i + 1, 3):
                 if _jaccard_overlap(grp[i], grp[j]) >= 0.58:
@@ -386,10 +405,11 @@ def generate_groq_modern_song_pack(work_dir: Path, force_deity: str = "") -> dic
     spec = pick_todays_bhajan_spec(avoid_deities=recent_deity_hits, salt=len(recent_titles))
     deity = force_deity.strip() or spec["deity"]
     spec["deity"] = deity
-    bpm = max(66, min(126, int(spec.get("bpm", 78))))
+    bpm = max(66, min(82, int(spec.get("bpm", 75))))
     spec["bpm"] = bpm
-    musical_style = str(spec.get("musical_style", "Modern Devotional Fusion"))
-    instrumentation = str(spec.get("instrumentation", "bamboo bansuri, acoustic guitar, warm tabla, tanpura, devotional vocal chorus"))
+    tithi_label = str(spec.get("festival_or_tithi") or spec.get("tithi_label") or "")
+    musical_style = str(spec.get("musical_style", "Classic Melodic Alap & Acoustic Tabla Bhajan"))
+    instrumentation = str(spec.get("instrumentation", "serene vocal alap, bamboo bansuri, warm acoustic tabla, soft dholak, santoor, tanpura"))
     style_mood = str(spec.get("style_mood", "soulful devotion"))
 
     try:
@@ -411,26 +431,28 @@ def generate_groq_modern_song_pack(work_dir: Path, force_deity: str = "") -> dic
         "STRICT COPYRIGHT & ORIGINALITY MANDATE:\n"
         "- Invent a brand-new original coined Hinglish song name (2-4 poetic words, e.g. 'Pranay Naman', 'Vaayu Vega', 'Neelkanth Pukaar', 'Trishul Naad', 'Bansi Ka Jharna').\n"
         "- NEVER copy, remix, or reference existing copyrighted commercial bhajan titles, film songs, mantras used as song titles (NO 'Tum Prem Ho', 'Har Har Shambhu', 'Namo Namo', 'Hanuman Chalisa', 'Ram Siya Ram', 'O Palanhare', 'Mera Aapki Kripa Se'), OR artist/label names (T-Series, Saregama, Gulshan Kumar, Hansraj, Arijit, Jubin).\n"
-        "- NEVER use dull generic templates ('Morning Bhakti', 'Shri Ram Bhajan | Peaceful', 'Official Hinglish Lyrical 2K Video', 'Subah Ki Divya Shanti', 'Suno Dil Se') or repeat monotonous themes—create varied, memorable imagery and fresh melodies!\n"
+        "- NEVER use dull repetitive clichés ('Morning Bhakti', 'Shri Ram Bhajan | Peaceful', 'Official Hinglish Lyrical 2K Video', 'Subah Ki Divya Shanti', 'Suno Dil Se', 'Sargam Ki Lehar', 'Nayi Roshni', 'Bhakti Ki Lehar', 'Dil Se', 'Har Junoon')—every song MUST invent completely fresh poetic imagery and vocabulary!\n"
+        "- PACING & VOCAL CLARITY: Keep lyrics lyrical, unhurried, melodic (short singable 5-8 word lines meant for soulful classic Indian devotional playback / Sonu Nigam style alap singing, NEVER fast crowded rap lines!).\n"
         "REQUIRED JSON KEYS:\n"
-        "0) `title`: your unique poetic original song title + emotional hook (40-85 chars, NEVER matching any recent title).\n"
-        "1) `lyrics`: a SINGLE string with 16-18 brand-new original melodic Romanized Hinglish lines separated by real newline breaks and section tags [Intro], [Chorus], [Verse 1], [Instrumental], [Verse 2], [Chorus], [Outro] "
-        "(>= 85 words, 100% newly authored imagery & rhymes, NEVER copied traditional/film lines, NEVER Devanagari script).\n"
-        f"2) `audio_caption`: rich acoustic studio production matching '{musical_style}' at {bpm} BPM ({style_mood}) featuring {instrumentation}—vividly fresh arrangement distinct from past releases, zero artist names.\n"
-        "3) `hero_words`: list of 8 distinct 1-word UPPERCASE punch words tied to your coined song story (max 11 chars).\n"
+        "0) `title`: your unique poetic original song title + emotional hook (40-85 chars, NEVER matching any recent title, NEVER starting with 'How to', 'How This', 'Why', or 'Top 5' blog phrasing!).\n"
+        "1) `lyrics`: a SINGLE string with 14-16 brand-new original melodic Romanized Hinglish lines separated by real newline breaks and section tags [Intro], [Chorus], [Verse 1], [Instrumental], [Verse 2], [Chorus], [Outro] "
+        "(>= 80 words, start [Intro] with a tender vocal alap/chant call, NEVER copied film lines, NEVER Devanagari script, NEVER crowded fast rap phrasing).\n"
+        f"2) `audio_caption`: serene classic-meets-modern acoustic devotional studio production matching '{musical_style}' at {bpm} BPM ({style_mood}) featuring {instrumentation}—zero pop-rock drums, zero EDM, zero rap, zero artist names.\n"
+        "3) `hero_words`: list of 4 distinct short UPPERCASE display words for scene 1, 3, 5, 7 (plus empty string '' or alternate words—never recycle generic 'BHAKTI/SHAKTI/TEJ/JYOTI').\n"
         "4) `scenes`: list of 8 visually distinct 16:9 dicts: {'id': 'scene_01'..'scene_08', 'section': str, 'layout': 'left'|'right'|'center', 'hero_word': str, "
         "'want_video': bool (exactly 2 chorus scenes true), 'beat_shake': false, "
-        "'prompt': 'vivid high-detail cinematic Indian epic digital art or twilight temple scene of the target deity with distinct background action, flowing sacred rivers, glowing brass diyas, swirling incense smoke, starry sky or golden sunrise rays, and natural dark shadow breathing space on the opposite side of layout for clean visual balance', "
-        "'video_prompt': 'smooth slow camera push-in, drifting embers/mist, smooth 24fps motion (required if want_video is true)'}.\n"
-        "   Make every one of the 8 scene prompts genuinely unique across location, camera angle, time-of-day, and atmosphere (dawn Himalayan peak, serene lotus lake reflection, glowing sanctum garbhagriha, dramatic darshan close-up, twilight river ghat aarti, celestial midnight aura, etc.). Keep descriptions affirmative and clean.\n"
-        "5) `title_variants`: list of 3 COMPLETELY DIFFERENT high-CTR YouTube titles (40-92 chars each; different opening words & distinct viewer hooks: #1 poetic song hook, #2 emotional curiosity/story hook, #3 pure acoustic/devotional atmosphere hook — NEVER 3 copies of the same sentence!).\n"
-        "   `title_variants_8h`: list of 3 COMPLETELY DIFFERENT 8-hour YouTube stream titles explicitly containing '8 HOURS' / '8 HOUR' / '8 Ghante' with distinct nighttime sleep / Brahma Muhurta / puja meditation angles.\n"
-        "   `reel_title`: 1 intriguing <90 char YouTube Shorts title with `#Shorts` and unique deity hook (NOT 'SONG OUT NOW | ...').\n"
-        "6) `thumbnail_variants`: 3 distinct clickable dicts {'headline': 1-2 unique UPPERCASE power words (each variant MUST differ from the others & NEVER generic like 'BHARAT'), 'subhead': intriguing 3-5 Hinglish hook words unique per card, 'pill': crisp 2-3 word badge}.\n"
+        "'prompt': 'vivid high-detail cinematic Indian devotional digital painting of the target deity centered cleanly with full face, crown, glowing brass diyas, swirling incense smoke, sacred temple/nature background depth (Himalayan dawn, twilight river ghat, lotus lake, ancient carved sanctum, starry sanctum courtyard), never crop head/crown', "
+        "'video_prompt': 'smooth slow camera pullback or gentle halo push-in keeping face framed, drifting embers/mist, smooth 24fps motion'}.\n"
+        "   Make every one of the 8 scene prompts genuinely unique across location, color palette, camera distance, and lighting.\n"
+        "5) `title_variants`: list of 3 COMPLETELY DIFFERENT high-CTR YouTube MUSIC titles (40-92 chars each; natural devotional SEO hooks like 'Pranay Naman | Serene Shri Ram Bhajan | Bansuri & Tabla' — NEVER start with 'How to', 'How This', 'Why This', or tutorial clickbait, and NEVER repeat the same sentence!).\n"
+        "   `title_variants_8h`: list of 3 COMPLETELY DIFFERENT 8-hour YouTube stream titles explicitly containing '8 HOURS' / '8 HOUR' / '8 Ghante' (also NO 'How to / How This').\n"
+        "   `reel_title`: 1 intriguing <90 char YouTube Shorts title with `#Shorts` and unique deity hook (NOT 'SONG OUT NOW | ...' and NOT 'How to...').\n"
+        "6) `thumbnail_variants`: 3 distinct clickable dicts {'headline': 1-2 unique UPPERCASE power words tied specifically to TODAY'S coined story, 'subhead': intriguing 3-5 Hinglish hook words unique per card, 'pill': crisp 2-3 word badge (NO repetitive 'BHAKTI ANTHEM')}.\n"
         "   `thumbnail_variants_8h`: 3 distinct dicts {'headline': 1-2 unique UPPERCASE words, 'subhead': unique 8-Hour sleep/meditation hook, 'pill': '8 HOURS • DEEP SLEEP'|'8 HOURS • BRAHMA MUHURTA'|'8 GHANTE • AKHAND DHUN'}.\n"
-        "7) `description` (1500+ chars cleanly formatted with real paragraph breaks, mood overview, listening guide, 100% original copyright-free music credit, and 8 relevant hashtags—use actual newlines, NEVER double-escaped '\\\\n') and `tags` (22-26 rich high-intent SEO tags blending Hinglish & English searches, acoustic instruments, meditation/puja occasions, and deity synonyms — zero competitor artist/label names)."
+        "7) `description` (1200-1800 chars, STRICT PLAIN TEXT — ZERO Markdown '**bold**' or '*italic*' asterisks, ZERO '# Heading' hashes! Format vertically across multiple clean sections separated by real blank lines (`\\n\\n`) and vertical bullet lines (`• Item`), NEVER compressed into one block! Include: fresh poetic opening paragraph, Hinglish/Hindi bhav-arth reflection, Panchang occasion note if relevant, vertical bullet list of acoustic instruments, and 8 fresh hashtags on the last line — DO NOT reuse 'Mood Overview / Listening Guide / Production Credits / Why This Track?') and `tags` (22-26 rich SEO tags blending Hinglish & English searches)."
     )
-    user_prompt = f"Create today's fresh, 100% original, copyright-free '{musical_style}' release for {deity} ({spec['theme']}, {spec['vocal_style']}, {bpm} BPM, mood: {style_mood}).{history_note}{trends_note}"
+    tithi_note = f" Today's Panchang / Occasion: {tithi_label}." if tithi_label else ""
+    user_prompt = f"Create today's fresh, 100% original, copyright-free '{musical_style}' release for {deity} ({spec['theme']}, {spec['vocal_style']}, {bpm} BPM, mood: {style_mood}).{tithi_note}{history_note}{trends_note}"
     pack = call_groq_complete_json(
         sys_prompt,
         user_prompt,
@@ -1052,6 +1074,35 @@ def _synthesize_scene_variant(existing_pngs: list[Path], out_png: Path, variant_
     return True
 
 
+def _build_devotional_prop_rgba(props_dir: Path, scene_idx: int) -> list[str]:
+    """Create crisp transparent RGBA atmospheric prop overlays (diya embers / petals / soft rays) for genuine multi-layer parallax."""
+    props_dir.mkdir(parents=True, exist_ok=True)
+    out_p = props_dir / f"scene_{scene_idx + 1:02d}_embers.png"
+    if not out_p.exists() or out_p.stat().st_size < 4_000:
+        w, h = 1920, 1080
+        rng = random.Random(700 + scene_idx * 37)
+        rgba = np.zeros((h, w, 4), dtype=np.uint8)
+        styles = [
+            ((255, 198, 92), (255, 140, 42)),   # Golden diya sparks
+            ((255, 224, 150), (240, 195, 255)), # Celestial lotus & twilight motes
+            ((192, 236, 255), (255, 215, 130)), # Cool moonlight & temple flame
+        ]
+        c1, c2 = styles[scene_idx % len(styles)]
+        for k in range(28):
+            # Place subtle glowing bokeh embers gently along margins/bottom corners so faces never get blocked
+            side_x = rng.randint(40, int(w * 0.24)) if (k % 2 == 0) else rng.randint(int(w * 0.76), w - 40)
+            pos_y = rng.randint(int(h * 0.25), h - 45)
+            rad = rng.randint(6, 24)
+            col = c1 if k % 3 != 0 else c2
+            cv2.circle(rgba, (side_x, pos_y), rad, (*col[::-1], rng.randint(70, 145)), -1)
+            cv2.circle(rgba, (side_x, pos_y), max(2, rad // 3), (255, 252, 235, rng.randint(140, 210)), -1)
+        # Soft bokeh blur on RGB + Alpha for crisp airy temple glow
+        rgba[:, :, :3] = cv2.GaussianBlur(rgba[:, :, :3], (19, 19), 0)
+        rgba[:, :, 3] = cv2.GaussianBlur(rgba[:, :, 3], (25, 25), 0)
+        Image.fromarray(rgba, mode="RGBA").save(out_p)
+    return [str(out_p)]
+
+
 def _generate_fallback_scene_image(
     prompt: str,
     out_png: Path,
@@ -1311,8 +1362,9 @@ def generate_visual_pack(
             if local_fg and local_fg.exists():
                 entry["type"] = "layered"
                 entry["fg_path"] = str(local_fg)
-                entry["is_single_image_cutout"] = True
-                print(f"[2.5d-rgba] Generated crisp deity cutout mask -> {local_fg.name}", flush=True)
+                entry["prop_paths"] = _build_devotional_prop_rgba(layers_root / "props", idx_sc)
+                entry["is_single_image_cutout"] = False
+                print(f"[2.5d-rgba] Layered BG + transparent cutout {local_fg.name} + parallax embers", flush=True)
 
         manifest.append(entry)
 
@@ -1367,6 +1419,13 @@ def build_promo_reel_9x16(
     from layout_analyzer import get_brand_font_face_css
 
     brand_css = get_brand_font_face_css()
+    reel_styles = [
+        ("NEW BHAKTI • 2K", "linear-gradient(90deg, #B71C1C, #FF3D00)", "linear-gradient(180deg, #FFFFFF 0%, #FFE082 50%, #FF4500 100%)", "WATCH FULL BHAJAN ▶ LINK IN DESC"),
+        ("SOULFUL SERIES • 2K", "linear-gradient(90deg, #1E1B4B, #4338CA)", "linear-gradient(180deg, #FFFFFF 0%, #E0E7FF 52%, #818CF8 100%)", "LISTEN COMPLETE SONG ▶ LINK ABOVE"),
+        ("ACOUSTIC AARTI • 2K", "linear-gradient(90deg, #064E3B, #059669)", "linear-gradient(180deg, #FFFDF5 0%, #A7F3D0 52%, #10B981 100%)", "PLAY FULL VERSION ▶ DESCRIPTION"),
+        ("DIVINE MELODY • 2K", "linear-gradient(90deg, #831843, #DB2777)", "linear-gradient(180deg, #FFFFFF 0%, #FBCFE8 52%, #F472B6 100%)", "FULL 2K EXPERIENCE ▶ LINK IN DESC"),
+    ]
+    r_pill, r_pill_bg, r_grad, r_cta = reel_styles[sum(ord(c) for c in song_title) % len(reel_styles)]
     safe_title = html.escape(song_title[:42])
     safe_deity = html.escape(deity.upper())
     html_doc = f"""<!doctype html><html><head><meta charset="utf-8"><style>
@@ -1376,14 +1435,14 @@ def build_promo_reel_9x16(
     .top-box {{ position: absolute; top: 135px; left: 60px; right: 60px; text-align: center; }}
     .pill {{
       display: inline-block; padding: 14px 36px; border-radius: 50px;
-      background: linear-gradient(90deg, #B71C1C, #FF3D00);
-      border: 2px solid #FFE082; box-shadow: 0 0 28px rgba(255,60,20,0.65);
-      font-family: 'ETImpact', 'Impact', 'ETBold', 'Arial Black', sans-serif; font-weight: 900; font-size: 42px; letter-spacing: 3px; color: #FFF;
+      background: {r_pill_bg};
+      border: 2px solid #FFE082; box-shadow: 0 0 28px rgba(255,140,40,0.45);
+      font-family: 'ETImpact', 'Impact', 'ETBold', 'Arial Black', sans-serif; font-weight: 900; font-size: 40px; letter-spacing: 3px; color: #FFF;
     }}
     .hero {{
       margin-top: 26px; font-family: 'ETImpact', 'Impact', 'Anton', 'Arial Black', sans-serif; font-weight: 900; font-size: 108px;
       line-height: 0.96; letter-spacing: 3px;
-      background: linear-gradient(180deg, #FFFFFF 0%, #FFE082 50%, #FF4500 100%);
+      background: {r_grad};
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
       filter: drop-shadow(0 4px 6px rgba(0,0,0,0.94));
     }}
@@ -1395,14 +1454,14 @@ def build_promo_reel_9x16(
     .cta {{
       display: inline-block; margin-top: 24px; padding: 18px 42px; border-radius: 16px; white-space: nowrap;
       background: linear-gradient(90deg, #FFE082, #FF8F00); color: #1A0800;
-      font-family: 'ETImpact', 'Impact', 'ETBold', 'Arial Black', sans-serif; font-weight: 900; font-size: 44px; letter-spacing: 2px;
+      font-family: 'ETImpact', 'Impact', 'ETBold', 'Arial Black', sans-serif; font-weight: 900; font-size: 42px; letter-spacing: 2px;
       box-shadow: 0 8px 26px rgba(0,0,0,0.75);
     }}
     .logo {{ position: absolute; top: 56px; right: 56px; width: 112px; height: 112px; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.85)); }}
     </style></head><body>
       {logo_uri}
-      <div class="top-box"><div class="pill">SONG OUT NOW • 2K</div><div class="hero">{safe_deity}</div></div>
-      <div class="bot-box"><div class="sub">{safe_title}</div><div class="cta">WATCH FULL SONG ▶ LINK IN DES.</div></div>
+      <div class="top-box"><div class="pill">{r_pill}</div><div class="hero">{safe_deity}</div></div>
+      <div class="bot-box"><div class="sub">{safe_title}</div><div class="cta">{r_cta}</div></div>
     </body></html>"""
 
     with sync_playwright() as p:
@@ -1462,14 +1521,29 @@ def build_community_post_kit(
     thumb_best = (ab1.get("thumbnails") or [""])[0]
     thumb_alt = (ab1.get("thumbnails") or ["", ""])[1] if len(ab1.get("thumbnails") or []) > 1 else thumb_best
 
-    post_text = (
-        f"🔥 NEW 2K BHAKTI ANTHEM OUT NOW: {title} ({deity}) 🙏\n\n"
-        f"Feel the divine acoustic bansuri, dholak-tabla & cinematic 2.5D visuals in crystal 2K.\n\n"
-        f"▶ Watch Full 2K Song NOW: {single_url}\n"
-        f"🕯️ 8-Hour Non-Stop Sleep & Puja 2K Stream: {stream_url}\n"
-        f"📱 Quick Highlight Short: {reel_url}\n\n"
-        f"Tell us which line hit your heart hardest in the comments! 🚩✨\n"
-        f"#{deity.replace(' ', '')} #EndlessTape #Bhakti #IndianDevotional #2KVideo"
+    out_shot = work_dir / "community_screenshot.jpg"
+    video_cands = sorted(work_dir.glob("*_2k.mp4"))
+    if video_cands and not out_shot.exists():
+        try:
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-ss", "32", "-i", str(video_cands[0]),
+                    "-frames:v", "1", "-q:v", "2", str(out_shot),
+                ],
+                capture_output=True,
+                timeout=30,
+            )
+        except Exception:
+            pass
+
+    post_text = clean_youtube_description(
+        f"NEW 2K BHAKTI RELEASE: {title} ({deity})\n\n"
+        f"Experience gentle classic bansuri, velvety tabla-dholak rhythm & peaceful 2K devotional visuals.\n\n"
+        f"Watch Full 2K Song: {single_url}\n"
+        f"8-Hour Sleep & Meditation Stream: {stream_url}\n"
+        f"Highlight Short: {reel_url}\n\n"
+        f"Kaunsi line aapko sabse zyada sukoon de gayi? Comments mein zaroor batayein.\n"
+        f"#{deity.replace(' ', '')} #EndlessTape #Bhakti #IndianDevotional #2KBhajan"
     )
     kit = {
         "deity": deity,
@@ -1477,14 +1551,15 @@ def build_community_post_kit(
         "community_post_text": post_text,
         "poll_question": f"Which {deity} mood do you want next on Endless Tape?",
         "poll_options": [
-            "High-Energy Veera / Tandav Anthem",
-            "Peaceful Bansuri Meditation (8 Hours)",
-            "Morning Aarti Studio Duet",
+            "Morning Raga & Bansuri Alap",
+            "8-Hour Deep Sleep Acoustic Dhun",
+            "Evening Aarti & Santoor Bhajan",
         ],
+        "recommended_screenshot": str(out_shot) if out_shot.exists() else thumb_best,
         "recommended_thumbnail": thumb_best,
         "alternate_thumbnail": thumb_alt,
         "links": {"single_2k": single_url, "stream_8h": stream_url, "promo_reel": reel_url},
-        "api_limitation": "YouTube Data API v3 does not expose a Community Posts creation endpoint; ready post text and thumbnail asset are staged here.",
+        "api_limitation": "YouTube Data API v3 does not expose a Community Posts creation endpoint; ready post text, video frame screenshot, and thumbnail assets are staged here.",
     }
     (work_dir / "community_post.txt").write_text(post_text, encoding="utf-8")
     kit_path = work_dir / "community_post_kit.json"
@@ -1531,7 +1606,7 @@ def _normalize_scenes_spec(song_meta: dict) -> list[dict]:
                     "id": s.get("id", f"scene_{i + 1:02d}"),
                     "section": s.get("section", f"Scene {i + 1}"),
                     "layout": layout,
-                    "hero_word": str(s.get("hero_word") or hero_words[i % len(hero_words)]).upper(),
+                    "hero_word": (str(s.get("hero_word") or hero_words[i % len(hero_words)]).upper() if i in (0, 2, 4, 6) else ""),
                     "beat_shake": False,
                     "want_video": bool(s.get("want_video", i in (2, 6))),
                     "prompt": base_p,
@@ -1554,7 +1629,8 @@ def main() -> None:
     parser.add_argument("--build-reel", action="store_true", help="Also assemble 9:16 vertical promotional Reel / YouTube Short")
     parser.add_argument("--with-layers", action="store_true", help="Enable paid-plan gflow image layers RGBA extraction (off by default to avoid retries on nano2)")
     parser.add_argument("--use-gflow", action="store_true", help="Opt into Google Flow browser session before API 2K generators (off by default)")
-    parser.add_argument("--upload", action="store_true", help="Schedule Single (+48h), Promo Short (+50h) & 8-Hour (+96h) uploads to YouTube")
+    parser.add_argument("--upload", action="store_true", help="Upload Single, Promo Short & 8-Hour videos to YouTube")
+    parser.add_argument("--initial-privacy", choices=["private", "public"], default="private", help="Initial YouTube privacy status (private = copyright-safe queue for publish_and_link.yml)")
     args = parser.parse_args()
 
     work_dir = Path(args.work_dir)
@@ -1736,6 +1812,11 @@ def main() -> None:
         reel_pls = "Endless Tape Bhakti Shorts"
 
         clean_single_desc = clean_youtube_description(song_meta.get("description", ab1["primary_title"]))
+        init_privacy = getattr(args, "initial_privacy", "private")
+        priv_flags_single = ["--privacy", init_privacy] + (["--schedule-private"] if init_privacy == "private" else [])
+        priv_flags_8h = ["--privacy", "private"] + (["--schedule-private"] if init_privacy == "private" else ["--delay-hours", "96"])
+        priv_flags_reel = ["--privacy", "private"] + (["--schedule-private"] if init_privacy == "private" else ["--delay-hours", "50"])
+
         if not (upload_state.get("single") or {}).get("video_id"):
             s_out = work_dir / "up_single.json"
             res = _run_with_backoff(
@@ -1747,10 +1828,12 @@ def main() -> None:
                     "--tags", tags_csv,
                     "--thumbnail", ab1["thumbnails"][0],
                     "--playlists", single_pls,
+                    "--deity", deity_name,
+                    "--video-kind", "single",
                     "--out-json", str(s_out),
-                    "--privacy", "public",
+                    *priv_flags_single,
                 ],
-                label="upload Single 2K",
+                label=f"upload Single 2K ({init_privacy})",
                 max_attempts=4,
                 base_wait_s=25.0,
             )
@@ -1767,7 +1850,7 @@ def main() -> None:
             s8_out = work_dir / "up_8h.json"
             desc_8h = clean_youtube_description(
                 f"8 HOURS NON-STOP 2K STREAM | {ab8.get('primary_title', '')}\n\n"
-                f"▶ Watch Full 2K Song NOW: {single_url}\n\n"
+                f"Watch Full 2K Song NOW: {single_url}\n\n"
                 + clean_single_desc
             )
             res = _run_with_backoff(
@@ -1779,10 +1862,12 @@ def main() -> None:
                     "--tags", tags_csv,
                     "--thumbnail", (ab8.get("thumbnails") or [ab1["thumbnails"][0]])[0],
                     "--playlists", stream_8h_pls,
+                    "--deity", deity_name,
+                    "--video-kind", "8h",
                     "--out-json", str(s8_out),
-                    "--privacy", "private", "--delay-hours", "96",
+                    *priv_flags_8h,
                 ],
-                label="upload 8H Stream",
+                label="upload 8H Stream (private)",
                 max_attempts=4,
                 base_wait_s=30.0,
             )
@@ -1803,15 +1888,10 @@ def main() -> None:
                 reel_title = f"{alt_hook.split('|')[0].strip()} | {deity_name} #Shorts"
             if "#shorts" not in reel_title.lower():
                 reel_title = f"{reel_title[:90].strip()} #Shorts"
-            rel_note = (
-                "Also linked in Related Video on this Short!\n\n"
-                if Path(studio_state).exists()
-                else "Full public 2K video link is right above — tap to listen to the complete song.\n\n"
-            )
             reel_desc = clean_youtube_description(
-                f"▶ WATCH FULL 2K VIDEO: {single_url}\n"
-                f"🕯️ 8-Hour Bhakti Stream: {(upload_state.get('stream_8h') or {}).get('url', '')}\n\n"
-                + rel_note
+                f"Watch Full 2K Video: {single_url}\n"
+                f"8-Hour Bhakti Stream: {(upload_state.get('stream_8h') or {}).get('url', '')}\n\n"
+                "Full 2K song link is also connected in Related Video on this Short.\n\n"
                 + f"#Shorts #{song_meta.get('deity', 'Bhakti').replace(' ', '')} #EndlessTape #Bhakti #2KBhajan"
             )
             res = _run_with_backoff(
@@ -1823,10 +1903,12 @@ def main() -> None:
                     "--tags", tags_csv + ",Shorts",
                     "--thumbnail", ab1["thumbnails"][0],
                     "--playlists", reel_pls,
+                    "--deity", deity_name,
+                    "--video-kind", "short",
                     "--out-json", str(sr_out),
-                    "--privacy", "private", "--delay-hours", "50",
+                    *priv_flags_reel,
                 ],
-                label="upload Promo Reel Short",
+                label="upload Promo Reel Short (private)",
                 max_attempts=4,
                 base_wait_s=20.0,
             )
@@ -1843,9 +1925,13 @@ def main() -> None:
     kit_p = build_community_post_kit(work_dir, song_meta, ab1_d, ab8_d, upload_state)
     print(f"[pipeline] Community Post Kit ready -> {kit_p} & community_post.txt")
 
+    if args.upload and any((upload_state.get(k) or {}).get("video_id") for k in ("single", "stream_8h", "reel")):
+        _enqueue_release_for_publishing(work_dir, song_meta, ab1_d, ab8_d, upload_state, kit_p)
+
     studio_state = os.environ.get("YT_STUDIO_STATE_PATH", "/tmp/yt_studio_state.json")
     studio_script = SCRIPTS_DIR / "youtube_studio_ab.py"
-    if args.upload and studio_script.exists() and Path(studio_state).exists():
+    init_privacy = getattr(args, "initial_privacy", "private")
+    if args.upload and init_privacy == "public" and studio_script.exists() and Path(studio_state).exists():
         print(f"[studio] Applying YouTube Studio A/B Test & Compare (3 titles + 3 thumbnails) + Community Post...", flush=True)
         res_st = subprocess.run(
             [
@@ -1861,10 +1947,124 @@ def main() -> None:
             print(f"[studio] WARNING: Studio A/B / Community step exited {res_st.returncode} (API uploads preserved).", flush=True)
     elif args.upload:
         print(
-            "[upload] API-only mode active: Single (public), 8H (+96h), Short (+50h), AI flag & 1x thumbnail sent via YouTube Data API v3. "
-            "All 3 A/B thumbnails/titles & community_post.txt saved in artifact (YouTube Data API v3 has no REST endpoint for 3x A/B experiments, Shorts Related Video picker, or Community Posts).",
+            f"[upload] Private-first copyright-safe mode active (initial_privacy={init_privacy}): "
+            "All uploaded videos queued in automation/state/pending_releases.json for verification, publishing, Shorts Related Video linking, Playlists & Community Post by publish_and_link workflow.",
             flush=True,
         )
+
+
+def _enqueue_release_for_publishing(
+    work_dir: Path,
+    song_meta: dict,
+    ab1_d: dict,
+    ab8_d: dict,
+    upload_state: dict,
+    kit_p: Path,
+) -> Path:
+    """Persist pending release metadata and compact kit assets under automation/state/ for publish_and_link.yml."""
+    import datetime as dt
+    import shutil
+
+    state_root = REPO_ROOT / "automation" / "state"
+    kits_root = state_root / "kits"
+    kits_root.mkdir(parents=True, exist_ok=True)
+    queue_file = state_root / "pending_releases.json"
+    queue: list[dict] = []
+    if queue_file.exists():
+        try:
+            raw_q = json.loads(queue_file.read_text(encoding="utf-8"))
+            if isinstance(raw_q, list):
+                queue = raw_q
+        except Exception:
+            queue = []
+
+    now = dt.datetime.now(dt.timezone.utc)
+    title_slug = re.sub(r"[^a-z0-9]+", "_", str(song_meta.get("title", "bhajan")).lower()).strip("_")[:36] or "bhajan"
+    release_id = f"{now.strftime('%Y%m%d_%H%M')}_{title_slug}"
+    kit_dir = kits_root / release_id
+    kit_dir.mkdir(parents=True, exist_ok=True)
+
+    # Stage compact thumbnails & video frame screenshot so Studio workflow has image assets ready
+    single_thumbs_rel: list[str] = []
+    for idx, tp in enumerate(ab1_d.get("thumbnails") or []):
+        src = Path(tp)
+        if src.exists():
+            dst = kit_dir / f"single_v{idx + 1}{src.suffix}"
+            shutil.copy2(src, dst)
+            single_thumbs_rel.append(dst.relative_to(REPO_ROOT).as_posix())
+
+    stream_thumbs_rel: list[str] = []
+    for idx, tp in enumerate(ab8_d.get("thumbnails") or []):
+        src = Path(tp)
+        if src.exists():
+            dst = kit_dir / f"8h_v{idx + 1}{src.suffix}"
+            shutil.copy2(src, dst)
+            stream_thumbs_rel.append(dst.relative_to(REPO_ROOT).as_posix())
+
+    kit_data = json.loads(kit_p.read_text(encoding="utf-8")) if kit_p.exists() else {}
+    post_src = Path(kit_data.get("recommended_screenshot") or kit_data.get("recommended_thumbnail") or "")
+    post_img_rel = ""
+    if post_src.exists():
+        post_dst = kit_dir / f"community_post{post_src.suffix}"
+        shutil.copy2(post_src, post_dst)
+        post_img_rel = post_dst.relative_to(REPO_ROOT).as_posix()
+
+    post_txt_p = kit_dir / "community_post.txt"
+    post_txt_p.write_text(str(kit_data.get("community_post_text") or ""), encoding="utf-8")
+
+    deity_name = str(song_meta.get("deity", "Bhajan")).strip()
+    tags_list = [str(x).strip() for x in (song_meta.get("tags") or [deity_name, "Endless Tape", "Bhakti"]) if str(x).strip()]
+
+    entry = {
+        "release_id": release_id,
+        "status": "pending_verification",
+        "created_at_utc": now.replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "soak_until_utc": (now + dt.timedelta(minutes=90)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "deity": deity_name,
+        "title": str(ab1_d.get("primary_title") or song_meta.get("title") or release_id),
+        "description": clean_youtube_description(song_meta.get("description", "")),
+        "tags": tags_list,
+        "playlists": {
+            "single": [f"{deity_name} Bhajans | Endless Tape", "Endless Tape Bhakti Podcast"],
+            "stream_8h": ["8 Hours Non-Stop Bhakti Streams", "Endless Tape Bhakti Podcast"],
+            "reel": ["Endless Tape Bhakti Shorts"],
+        },
+        "single": {
+            **(upload_state.get("single") or {}),
+            "published": False,
+            "target_publish_at_utc": (now + dt.timedelta(minutes=90)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+            "ab_titles": ab1_d.get("title_variants") or [],
+            "ab_thumbnails": single_thumbs_rel,
+            "ab_applied": False,
+        },
+        "stream_8h": {
+            **(upload_state.get("stream_8h") or {}),
+            "title": str(ab8_d.get("primary_title") or f"8 HOURS {song_meta.get('title', '')}"),
+            "published": False,
+            "scheduled": False,
+            "target_publish_at_utc": (now + dt.timedelta(hours=36)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+            "ab_titles": ab8_d.get("title_variants") or [],
+            "ab_thumbnails": stream_thumbs_rel,
+            "ab_applied": False,
+        },
+        "reel": {
+            **(upload_state.get("reel") or {}),
+            "title": str(song_meta.get("reel_title") or ""),
+            "published": False,
+            "scheduled": False,
+            "related_linked": False,
+            "target_publish_at_utc": (now + dt.timedelta(hours=4)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        },
+        "community_post": {
+            "text_rel": post_txt_p.relative_to(REPO_ROOT).as_posix(),
+            "image_rel": post_img_rel,
+            "published": False,
+        },
+    }
+    queue.append(entry)
+    queue_file.write_text(json.dumps(queue, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[pipeline] Queued release '{release_id}' in {queue_file} for automated publish & linking.", flush=True)
+    return queue_file
 
 
 if __name__ == "__main__":

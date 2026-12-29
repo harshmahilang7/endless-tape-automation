@@ -47,16 +47,17 @@ def _focal_subject_crop_pair(bg_p: Path, fg_p: Path | None) -> tuple[Image.Image
             sx0, sy0, sx1, sy1, _ = max(cands, key=lambda t: t[4])
             sub_h = max(0.05, sy1 - sy0)
             sub_cx = 0.5 * (sx0 + sx1)
-            sub_cy = sy0 + 0.38 * sub_h
+            # Bias upper third so divine faces & crowns never get clipped on thumbnails
+            sub_cy = sy0 + 0.25 * sub_h
             # If deity figure occupies < 64% height, zoom smoothly 1.32x..1.65x while placing subject towards right/center-right
             if sub_h < 0.64:
-                zoom = min(1.65, max(1.28, 0.70 / max(0.26, sub_h)))
+                zoom = min(1.62, max(1.26, 0.70 / max(0.26, sub_h)))
                 cw_n = 1.0 / zoom
                 ch_n = 1.0 / zoom
-                # Anchor subject near ~64% x so left side stays wide open for bold title typography
+                # Anchor subject near ~64% x while giving top headroom above crown (`0.28 * ch_n`)
                 desired_rel_x = 0.66 if sub_cx >= 0.48 else 0.36
                 x0_n = max(0.0, min(1.0 - cw_n, sub_cx - desired_rel_x * cw_n))
-                y0_n = max(0.0, min(1.0 - ch_n, sub_cy - 0.44 * ch_n))
+                y0_n = max(0.0, min(1.0 - ch_n, sub_cy - 0.30 * ch_n))
                 box = (
                     int(round(x0_n * w0)),
                     int(round(y0_n * h0)),
@@ -95,12 +96,16 @@ def render_viral_thumbnails(jobs: list[dict], logo_path: Path | None = None) -> 
     logo_uri = _img_data_uri(logo_path, (130, 130)) if (logo_path and logo_path.exists()) else ""
     out_paths: list[Path] = []
 
-    # 3 Distinct high-CTR YouTube thumbnail palettes (crimson blaze, divine gold flare, royal electric saffron)
+    # 6 genuinely distinct thumbnail palettes so uploads never look visually cloned
     palettes = [
         {"grad": "linear-gradient(180deg, #FFFFFF 0%, #FFE082 42%, #FF2A00 100%)", "glow": "rgba(255,48,18,0.86)", "badge_bg": "linear-gradient(90deg, #A30000, #FF3D00)", "vignette": "rgba(26,4,4,0.74)"},
-        {"grad": "linear-gradient(180deg, #FFFDF0 0%, #FFD54F 48%, #FF7700 100%)", "glow": "rgba(255,165,0,0.80)", "badge_bg": "linear-gradient(90deg, #C62828, #FF6D00)", "vignette": "rgba(14,8,14,0.72)"},
-        {"grad": "linear-gradient(180deg, #FFFFFF 0%, #FFE57F 48%, #E53935 100%)", "glow": "rgba(255,70,25,0.82)", "badge_bg": "linear-gradient(90deg, #7B0909, #E53935)", "vignette": "rgba(8,10,22,0.74)"},
+        {"grad": "linear-gradient(180deg, #FFFFFF 0%, #E0E7FF 45%, #6366F1 100%)", "glow": "rgba(99,102,241,0.82)", "badge_bg": "linear-gradient(90deg, #1E1B4B, #4338CA)", "vignette": "rgba(10,12,34,0.76)"},
+        {"grad": "linear-gradient(180deg, #FFFDF5 0%, #A7F3D0 46%, #059669 100%)", "glow": "rgba(16,185,129,0.78)", "badge_bg": "linear-gradient(90deg, #064E3B, #059669)", "vignette": "rgba(4,22,16,0.74)"},
+        {"grad": "linear-gradient(180deg, #FFFDF0 0%, #FFD54F 48%, #D97706 100%)", "glow": "rgba(245,158,11,0.80)", "badge_bg": "linear-gradient(90deg, #92400E, #EA580C)", "vignette": "rgba(20,10,6,0.72)"},
+        {"grad": "linear-gradient(180deg, #FFFFFF 0%, #BAE6FD 46%, #0284C7 100%)", "glow": "rgba(56,189,248,0.80)", "badge_bg": "linear-gradient(90deg, #0C4A6E, #0284C7)", "vignette": "rgba(6,16,28,0.76)"},
+        {"grad": "linear-gradient(180deg, #FFFFFF 0%, #FBCFE8 46%, #BE185D 100%)", "glow": "rgba(236,72,153,0.78)", "badge_bg": "linear-gradient(90deg, #831843, #DB2777)", "vignette": "rgba(24,6,18,0.74)"},
     ]
+    pal_seed = sum(ord(c) for c in str(jobs[0].get("headline", "") if jobs else "")) % len(palettes)
 
     from layout_analyzer import analyze_thumbnail_layout, get_brand_font_face_css
 
@@ -119,7 +124,7 @@ def render_viral_thumbnails(jobs: list[dict], logo_path: Path | None = None) -> 
 
         page = browser.new_page(viewport={"width": 1280, "height": 720}, device_scale_factor=1)
         for idx, job in enumerate(jobs):
-            pal = palettes[idx % len(palettes)]
+            pal = palettes[(pal_seed + idx * 2) % len(palettes)]
             bg_p = Path(job["bg_path"])
             fg_p = Path(job["fg_path"]) if job.get("fg_path") else None
             crop_bg, crop_fg, sub_x0, sub_x1 = _focal_subject_crop_pair(bg_p, fg_p)

@@ -23,7 +23,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from layout_analyzer import analyze_video_scene_layout, get_brand_font_face_css
+from layout_analyzer import analyze_video_scene_layout, detect_subject_anchors, get_brand_font_face_css
 
 W, H = 2560, 1440
 FPS = 30
@@ -85,6 +85,9 @@ def _render_hinglish_cards(
 
         page = browser.new_page(viewport={"width": 2450, "height": 760}, device_scale_factor=1)
         for text, rgb_triplet, is_hero, max_w, align, font_px, is_bright_bg in items:
+            if not str(text or "").strip():
+                out_cards.append(np.zeros((2, 2, 4), dtype=np.uint8))
+                continue
             tr, tg, tb = rgb_triplet
             safe_txt = html.escape(text.upper() if is_hero else text)
             cur_px = font_px
@@ -295,14 +298,51 @@ def _vignette_array(w: int, h: int) -> np.ndarray:
     return np.clip(1.0 - 0.52 * np.power(np.clip(r - 0.38, 0.0, 1.5), 1.6), 0.28, 1.0)[:, :, None]
 
 
+_FEET_LYRIC_RE = re.compile(r"\b(?:charan|charanon|paon|pairo|pairon|paduka|qadam|kadam|ghungroo|nupur)\b", re.I)
+
+
+def _clamp_face_safe_waypoints(
+    waypoints: list[tuple[float, float, float, float]],
+    anchors: dict,
+    allow_feet_pan: bool,
+) -> list[tuple[float, float, float, float]]:
+    """Keep divine face & crown cleanly framed unless lyrics explicitly refer to feet/charan."""
+    if allow_feet_pan:
+        f_cx = float(anchors.get("face_cx", 0.50))
+        f_cy = float(anchors.get("face_cy", 0.30))
+        feet_y = float(anchors.get("feet_cy", 0.72))
+        return [(0.0, f_cx, f_cy, 1.08), (0.45, f_cx, feet_y, 1.24), (0.78, f_cx, f_cy, 1.16), (1.0, 0.50, max(0.32, f_cy), 1.04)]
+    max_cy = max(0.42, float(anchors.get("face_cy", 0.30)) + 0.08)
+    safe: list[tuple[float, float, float, float]] = []
+    for tf, cx, cy, z in waypoints:
+        # Enforce upper viewport bound so zoomed view NEVER cuts top head/crown
+        safe_view_h = 0.90 / max(1.0, z)
+        crown_guard_cy = max(0.24, float(anchors.get("head_top", 0.10)) + safe_view_h * 0.44)
+        clamped_cy = max(0.24, min(max_cy, crown_guard_cy if z > 1.08 else cy))
+        safe.append((tf, cx, clamped_cy, z))
+    return safe
+
+
+def _build_face_safe_camera_paths(anchors: dict, scene_idx: int, allow_feet_pan: bool) -> list[tuple[float, float, float, float]]:
+    fx = float(anchors.get("face_cx", 0.50))
+    fy = float(anchors.get("face_cy", 0.30))
+    left_x = max(0.30, fx - 0.14)
+    right_x = min(0.70, fx + 0.14)
+    presets = [
+        [(0.0, fx, fy, 1.26), (0.42, 0.50, max(0.34, fy + 0.04), 1.03), (0.78, left_x, fy, 1.18), (1.0, fx, fy + 0.02, 1.05)],
+        [(0.0, 0.50, max(0.34, fy), 1.02), (0.38, fx, fy, 1.24), (0.72, right_x, fy + 0.03, 1.18), (1.0, 0.50, max(0.34, fy), 1.03)],
+        [(0.0, left_x, fy, 1.20), (0.48, fx, fy, 1.04), (0.80, right_x, fy + 0.02, 1.22), (1.0, fx, fy + 0.02, 1.04)],
+        [(0.0, fx, min(0.46, fy + 0.10), 1.22), (0.46, fx, fy, 1.18), (0.82, 0.50, max(0.34, fy), 1.02), (1.0, fx, fy, 1.08)],
+        [(0.0, right_x, fy + 0.02, 1.22), (0.45, 0.50, max(0.34, fy), 1.03), (0.78, fx, fy, 1.25), (1.0, 0.50, max(0.34, fy), 1.02)],
+        [(0.0, 0.50, max(0.34, fy), 1.04), (0.42, left_x, fy + 0.03, 1.18), (0.74, fx, fy, 1.24), (1.0, right_x, fy, 1.06)],
+    ]
+    return _clamp_face_safe_waypoints(presets[scene_idx % len(presets)], anchors, allow_feet_pan)
+
+
 _DEFAULT_CAMERA_PATHS: list[list[tuple[float, float, float, float]]] = [
-    # (t_frac, cx_norm, cy_norm, zoom) — smooth multi-target Zoom-In <-> Zoom-Out travel
-    [(0.0, 0.66, 0.36, 1.32), (0.36, 0.50, 0.50, 1.02), (0.72, 0.34, 0.62, 1.28), (1.0, 0.52, 0.48, 1.04)],
-    [(0.0, 0.35, 0.60, 1.30), (0.40, 0.50, 0.46, 1.02), (0.74, 0.68, 0.38, 1.34), (1.0, 0.48, 0.52, 1.03)],
-    [(0.0, 0.50, 0.50, 1.02), (0.32, 0.64, 0.40, 1.36), (0.68, 0.36, 0.44, 1.24), (1.0, 0.50, 0.50, 1.01)],
-    [(0.0, 0.52, 0.34, 1.34), (0.35, 0.36, 0.58, 1.18), (0.70, 0.50, 0.50, 1.02), (1.0, 0.66, 0.46, 1.28)],
-    [(0.0, 0.62, 0.62, 1.28), (0.38, 0.50, 0.44, 1.02), (0.72, 0.40, 0.34, 1.35), (1.0, 0.50, 0.52, 1.03)],
-    [(0.0, 0.38, 0.36, 1.32), (0.35, 0.64, 0.56, 1.22), (0.70, 0.50, 0.48, 1.02), (1.0, 0.46, 0.42, 1.26)],
+    # Face-safe defaults (no blind pan down below chest/waist)
+    [(0.0, 0.56, 0.32, 1.26), (0.36, 0.50, 0.38, 1.02), (0.72, 0.38, 0.34, 1.22), (1.0, 0.50, 0.36, 1.04)],
+    [(0.0, 0.42, 0.34, 1.24), (0.40, 0.50, 0.36, 1.02), (0.74, 0.62, 0.32, 1.26), (1.0, 0.48, 0.36, 1.03)],
 ]
 
 
@@ -391,9 +431,10 @@ def build_modern_video(
             if len(vframes) > 2:
                 vframes = vframes + vframes[-2:0:-1]
             sample_im = vframes[0] if vframes else np.zeros((720, 1280, 3), dtype=np.uint8)
+            anchors = detect_subject_anchors(sample_im, None)
             lay = analyze_video_scene_layout(sample_im, sc["hero_word"], None)
             hero_rgb = _pick_scene_hero_rgb(sample_im, lay["hero"]["luma"], si_idx)
-            loaded_scenes.append({"kind": "video", "frames": vframes, "fg": fg_arr, "props": prop_arrs, **sc})
+            loaded_scenes.append({"kind": "video", "frames": vframes, "fg": fg_arr, "props": prop_arrs, "anchors": anchors, **sc})
         else:
             bg_img = cv2.imread(str(sc["bg_path"]))
             crop_box = _detect_outer_border_box(bg_img)
@@ -410,19 +451,16 @@ def build_modern_video(
                         fg_arr = _prep_rgba(_upscale_crisp_2k(fg_raw2[fy0:fy1, fx0:fx1], has_alpha=True))
             bg_raw = _upscale_crisp_2k(bg_img)
             bh_n, bw_n = bg_raw.shape[:2]
-            fg_alpha_combined = None
-            if fg_arr is not None:
-                fg_alpha_combined = cv2.resize(fg_arr[1], (bw_n, bh_n), interpolation=cv2.INTER_LINEAR)
-                for p_tup in prop_arrs:
-                    pa = cv2.resize(p_tup[1], (bw_n, bh_n), interpolation=cv2.INTER_LINEAR)
-                    fg_alpha_combined = np.maximum(fg_alpha_combined, pa)
+            fg_subject_alpha = cv2.resize(fg_arr[1], (bw_n, bh_n), interpolation=cv2.INTER_LINEAR) if fg_arr is not None else None
+            fg_alpha_combined = fg_subject_alpha
+            anchors = detect_subject_anchors(bg_raw, fg_subject_alpha)
             lay = analyze_video_scene_layout(bg_raw, sc["hero_word"], fg_alpha_combined)
             hero_rgb = _pick_scene_hero_rgb(bg_raw, lay["hero"]["luma"], si_idx)
 
             is_single_cutout = bool(sc.get("is_single_image_cutout", True)) and not prop_arrs
-            if fg_arr is not None and not is_single_cutout:
-                # Only inpaint background when Flow actually separated independent prop layers; single-image cutouts lock 1:1 with ZERO bg blur!
-                union_m = (fg_alpha_combined > 0.42).astype(np.uint8)
+            if fg_arr is not None and not is_single_cutout and fg_subject_alpha is not None:
+                # Subtle clean inpainting behind RGBA foreground cutout so independent 2.5D depth parallax never exposes ghost seams
+                union_m = (fg_subject_alpha > 0.42).astype(np.uint8)
                 iw, ih = 1280, 720
                 mask_s = cv2.resize(union_m * 255, (iw, ih), interpolation=cv2.INTER_NEAREST)
                 mask_s = cv2.dilate(mask_s, np.ones((5, 5), np.uint8), iterations=1)
@@ -435,7 +473,7 @@ def build_modern_video(
                 bg_raw = np.clip(inp_full.astype(np.float32) * mask_full + bg_raw.astype(np.float32) * (1.0 - mask_full), 0, 255).astype(np.uint8)
             vig_native = _vignette_array(bw_n, bh_n)
             bg_vig = np.clip(bg_raw.astype(np.float32) * vig_native, 0, 255).astype(np.uint8)
-            loaded_scenes.append({"kind": "image", "bg": bg_vig, "fg": fg_arr, "props": prop_arrs, "lock_fg": is_single_cutout, **sc})
+            loaded_scenes.append({"kind": "image", "bg": bg_vig, "fg": fg_arr, "props": prop_arrs, "lock_fg": is_single_cutout, "anchors": anchors, **sc})
 
         scene_layouts.append(lay)
         hero_colors_rgb.append(hero_rgb)
@@ -485,6 +523,20 @@ def build_modern_video(
     ]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
+    scene_paths: list[list[tuple[float, float, float, float]]] = []
+    for si_i in range(n_scenes):
+        st_sec, en_sec = si_i * scene_dur, (si_i + 1) * scene_dur
+        sc_text = " ".join(
+            ev.get("text", "") for ev in (lyric_events or [])
+            if float(ev.get("end", 0.0)) >= st_sec and float(ev.get("start", 0.0)) <= en_sec
+        )
+        feet_cue = bool(_FEET_LYRIC_RE.search(sc_text))
+        sc_custom = loaded_scenes[si_i].get("camera_waypoints")
+        if sc_custom:
+            scene_paths.append(_clamp_face_safe_waypoints(sc_custom, loaded_scenes[si_i].get("anchors", {}), feet_cue))
+        else:
+            scene_paths.append(_build_face_safe_camera_paths(loaded_scenes[si_i].get("anchors", {}), si_i, feet_cue))
+
     cur_l = 0
     try:
         for f in range(total_frames):
@@ -494,8 +546,8 @@ def build_modern_video(
             s_t = t - si * scene_dur
             s_frac = min(1.0, s_t / scene_dur)
 
-            # Smooth Multi-Waypoint Zoom-In <-> Zoom-Out Camera Choreography (ZERO shake!)
-            cam_pts = sc.get("camera_waypoints") or _DEFAULT_CAMERA_PATHS[si % len(_DEFAULT_CAMERA_PATHS)]
+            # Face-safe smooth multi-waypoint camera motion (pans to feet ONLY on charan/paon lyric cues!)
+            cam_pts = scene_paths[si]
             cx_norm, cy_norm, bg_zoom = _eval_camera_path(cam_pts, s_frac)
 
             if sc["kind"] == "video" and sc["frames"]:
@@ -514,8 +566,11 @@ def build_modern_video(
             lay = scene_layouts[si]
             hl = lay["hero"]
             sl = lay["subtitle"]
+            show_hero = bool(str(sc.get("hero_word") or "").strip())
 
             def _blit_hero_banner() -> None:
+                if not show_hero:
+                    return
                 hw_b, hh_b = hero_shapes[si]
                 if hl["align"] == "center":
                     hx = int(round(0.5 * (hl["x0"] + hl["x1"]) * W)) - hw_b // 2
