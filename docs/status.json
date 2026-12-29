@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T11:42:36.531789+00:00",
+  "generated_at": "2026-12-29T19:10:23.051807+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,105 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 157,
+      "total_count": 165,
       "runs": [
+        {
+          "id": 52593348352,
+          "run_number": 30,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2026-12-29T19:10:01Z",
+          "updated_at": "2026-12-29T19:10:09Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52593348352"
+        },
+        {
+          "id": 52588812517,
+          "run_number": 89,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T18:44:28Z",
+          "updated_at": "2026-12-29T18:45:23Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52588812517"
+        },
+        {
+          "id": 52584716786,
+          "run_number": 88,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T18:21:54Z",
+          "updated_at": "2026-12-29T18:22:41Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52584716786"
+        },
+        {
+          "id": 52583434174,
+          "run_number": 25,
+          "name": "Modern Hinglish 2K + 8H Bhajan Autopilot",
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T18:14:50Z",
+          "updated_at": "2026-12-29T18:44:32Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52583434174"
+        },
+        {
+          "id": 52583317081,
+          "run_number": 87,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T18:14:11Z",
+          "updated_at": "2026-12-29T18:15:23Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52583317081"
+        },
+        {
+          "id": 52557620451,
+          "run_number": 24,
+          "name": "Modern Hinglish 2K + 8H Bhajan Autopilot",
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T15:55:12Z",
+          "updated_at": "2026-12-29T16:30:19Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52557620451"
+        },
+        {
+          "id": 52556521137,
+          "run_number": 86,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T15:49:20Z",
+          "updated_at": "2026-12-29T15:50:13Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52556521137"
+        },
+        {
+          "id": 52513180503,
+          "run_number": 85,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T11:42:39Z",
+          "updated_at": "2026-12-29T11:43:25Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52513180503"
+        },
         {
           "id": 52512991251,
           "run_number": 29,
           "name": "Refresh Dashboard Snapshot",
           "event": "schedule",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2026-12-29T11:41:28Z",
-          "updated_at": "2026-12-29T11:41:46Z",
+          "updated_at": "2026-12-29T11:42:40Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52512991251"
         },
         {
@@ -1020,94 +1108,6 @@
           "created_at": "2026-12-24T00:44:48Z",
           "updated_at": "2026-12-24T00:45:50Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51475861275"
-        },
-        {
-          "id": 51472728997,
-          "run_number": 9,
-          "name": "Modern Hinglish 2K + 8H Bhajan Autopilot",
-          "event": "workflow_dispatch",
-          "status": "completed",
-          "conclusion": "cancelled",
-          "created_at": "2026-12-24T00:24:59Z",
-          "updated_at": "2026-12-24T00:36:40Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51472728997"
-        },
-        {
-          "id": 51472726871,
-          "run_number": 37,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T00:24:59Z",
-          "updated_at": "2026-12-24T00:25:50Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51472726871"
-        },
-        {
-          "id": 51469563451,
-          "run_number": 8,
-          "name": "Modern Hinglish 2K + 8H Bhajan Autopilot",
-          "event": "workflow_dispatch",
-          "status": "completed",
-          "conclusion": "cancelled",
-          "created_at": "2026-12-24T00:05:10Z",
-          "updated_at": "2026-12-24T00:22:16Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51469563451"
-        },
-        {
-          "id": 51469560638,
-          "run_number": 36,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T00:05:09Z",
-          "updated_at": "2026-12-24T00:06:11Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51469560638"
-        },
-        {
-          "id": 51467742443,
-          "run_number": 7,
-          "name": "Modern Hinglish 2K + 8H Bhajan Autopilot",
-          "event": "workflow_dispatch",
-          "status": "completed",
-          "conclusion": "cancelled",
-          "created_at": "2026-12-23T23:53:34Z",
-          "updated_at": "2026-12-23T23:58:17Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51467742443"
-        },
-        {
-          "id": 51467739520,
-          "run_number": 35,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T23:53:33Z",
-          "updated_at": "2026-12-23T23:54:21Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51467739520"
-        },
-        {
-          "id": 51466921197,
-          "run_number": 6,
-          "name": "Modern Hinglish 2K + 8H Bhajan Autopilot",
-          "event": "workflow_dispatch",
-          "status": "completed",
-          "conclusion": "cancelled",
-          "created_at": "2026-12-23T23:48:26Z",
-          "updated_at": "2026-12-23T23:52:39Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51466921197"
-        },
-        {
-          "id": 51466918932,
-          "run_number": 34,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T23:48:25Z",
-          "updated_at": "2026-12-23T23:49:11Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51466918932"
         }
       ]
     },
@@ -1117,8 +1117,85 @@
       "repo": "harshmahilang7/systemupdate-bot",
       "model": "nano2 (0 cr) / Flux",
       "fallback": "Cloudflare Flux",
-      "total_count": 209,
+      "total_count": 216,
       "runs": [
+        {
+          "id": 52583969985,
+          "run_number": 215,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T18:17:46Z",
+          "updated_at": "2026-12-29T18:17:55Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52583969985"
+        },
+        {
+          "id": 52577915643,
+          "run_number": 214,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T17:44:19Z",
+          "updated_at": "2026-12-29T17:44:29Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52577915643"
+        },
+        {
+          "id": 52573991404,
+          "run_number": 213,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T17:22:52Z",
+          "updated_at": "2026-12-29T17:26:47Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52573991404"
+        },
+        {
+          "id": 52557626643,
+          "run_number": 212,
+          "name": "Autopilot",
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T15:55:13Z",
+          "updated_at": "2026-12-29T16:10:04Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52557626643"
+        },
+        {
+          "id": 52551710037,
+          "run_number": 211,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T15:23:42Z",
+          "updated_at": "2026-12-29T15:23:55Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52551710037"
+        },
+        {
+          "id": 52540370435,
+          "run_number": 210,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T14:22:28Z",
+          "updated_at": "2026-12-29T14:22:38Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52540370435"
+        },
+        {
+          "id": 52531605930,
+          "run_number": 209,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T13:33:08Z",
+          "updated_at": "2026-12-29T13:48:54Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52531605930"
+        },
         {
           "id": 52448212131,
           "run_number": 208,
@@ -2141,83 +2218,6 @@
           "created_at": "2026-12-20T16:16:56Z",
           "updated_at": "2026-12-20T16:32:52Z",
           "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50649137235"
-        },
-        {
-          "id": 50646427356,
-          "run_number": 116,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-20T15:51:40Z",
-          "updated_at": "2026-12-20T15:51:53Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50646427356"
-        },
-        {
-          "id": 50642273220,
-          "run_number": 115,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-20T15:13:06Z",
-          "updated_at": "2026-12-20T15:14:51Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50642273220"
-        },
-        {
-          "id": 50563661021,
-          "run_number": 114,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-20T01:13:18Z",
-          "updated_at": "2026-12-20T01:28:37Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50563661021"
-        },
-        {
-          "id": 50556013938,
-          "run_number": 113,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-19T23:51:37Z",
-          "updated_at": "2026-12-19T23:51:47Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50556013938"
-        },
-        {
-          "id": 50550848195,
-          "run_number": 112,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-19T22:58:22Z",
-          "updated_at": "2026-12-19T22:58:35Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50550848195"
-        },
-        {
-          "id": 50535589716,
-          "run_number": 111,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-19T20:24:54Z",
-          "updated_at": "2026-12-19T20:25:06Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50535589716"
-        },
-        {
-          "id": 50532125554,
-          "run_number": 110,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-19T19:50:49Z",
-          "updated_at": "2026-12-19T19:50:59Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50532125554"
         }
       ]
     },
@@ -2227,8 +2227,19 @@
       "repo": "harshmahilang7/film-stock-autopilot",
       "model": "nano2 (0 cr) / veo-lite",
       "fallback": "Sequential Wait Queue",
-      "total_count": 39,
+      "total_count": 40,
       "runs": [
+        {
+          "id": 52557612819,
+          "run_number": 36,
+          "name": "FILM_STOCK Cloud Autopilot",
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T15:55:10Z",
+          "updated_at": "2026-12-29T16:04:14Z",
+          "html_url": "https://github.com/harshmahilang7/film-stock-autopilot/actions/runs/52557612819"
+        },
         {
           "id": 52476457169,
           "run_number": 35,
@@ -2934,5 +2945,66 @@
       "message": "init lock.json"
     }
   ],
-  "outputs": []
+  "outputs": [
+    {
+      "bot": "System Update Bot",
+      "title": "How WinPOPBit 1.1 Lets Windows 11 Run on Legacy CPUs",
+      "date": "2026-12-29T21:39:53",
+      "url": "https://systemupdate.in/windows-updates/winpopbit-1-1-windows-11-legacy-cpus/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "How to Fix Windows 11 Taskbar Not Responding",
+      "date": "2026-12-29T19:18:38",
+      "url": "https://systemupdate.in/windows-updates/fix-windows-11-taskbar-not-responding/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "How to Fix Dolphin Emulator Graphics Issues on Android After the 2612",
+      "date": "2026-12-29T09:54:57",
+      "url": "https://systemupdate.in/android-updates/dolphin-emulator-android-graphics-fix/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "How to Stop AirPods Pro 3 From Eating Your iPhone Storage",
+      "date": "2026-12-29T07:02:14",
+      "url": "https://systemupdate.in/ios-updates/airpods-pro-3-iphone-storage-bug/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "PlayStation AI Training Data: What the New Privacy Policy Means for You",
+      "date": "2026-12-29T01:49:46",
+      "url": "https://systemupdate.in/tech-updates/playstation-ai-training-data-policy/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "How to Fix iPhone Update Error 4000 on Windows and macOS",
+      "date": "2026-12-28T20:05:44",
+      "url": "https://systemupdate.in/ios-updates/fix-iphone-update-error-4000/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "Eztv malware outbreak: how to protect Windows PCs",
+      "date": "2026-12-28T06:44:35",
+      "url": "https://systemupdate.in/security-news/eztv-malware-windows-protection/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "Google Gemini adds cryptanalysis safeguards to Carbon and Neon",
+      "date": "2026-12-28T03:14:59",
+      "url": "https://systemupdate.in/security-news/google-gemini-cryptanalysis-safeguards/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "How to Hide the 33-Year-Old BogoMIPS Benchmark on Your Linux PC",
+      "date": "2026-12-27T22:02:04",
+      "url": "https://systemupdate.in/linux-updates/hide-bogomips-fake-benchmark-linux/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "How to Fix Android Error 491 in the Play Store",
+      "date": "2026-12-27T17:27:30",
+      "url": "https://systemupdate.in/android-updates/fix-android-error-491-play-store/"
+    }
+  ]
 }
