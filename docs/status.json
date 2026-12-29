@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T21:10:43.081395+00:00",
+  "generated_at": "2026-12-29T03:41:21.018315+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,39 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 152,
+      "total_count": 154,
       "runs": [
+        {
+          "id": 52442853693,
+          "run_number": 28,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2026-12-29T03:41:03Z",
+          "updated_at": "2026-12-29T03:41:11Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52442853693"
+        },
+        {
+          "id": 52386350450,
+          "run_number": 83,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-28T21:10:45Z",
+          "updated_at": "2026-12-28T21:11:51Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52386350450"
+        },
         {
           "id": 52386293315,
           "run_number": 27,
           "name": "Refresh Dashboard Snapshot",
           "event": "schedule",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2026-12-28T21:10:25Z",
-          "updated_at": "2026-12-28T21:10:33Z",
+          "updated_at": "2026-12-28T21:10:47Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52386293315"
         },
         {
@@ -1086,28 +1108,6 @@
           "created_at": "2026-12-23T23:34:07Z",
           "updated_at": "2026-12-23T23:34:36Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51464598969"
-        },
-        {
-          "id": 51464596000,
-          "run_number": 32,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T23:34:06Z",
-          "updated_at": "2026-12-23T23:35:04Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51464596000"
-        },
-        {
-          "id": 51459998473,
-          "run_number": 31,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T23:06:35Z",
-          "updated_at": "2026-12-23T23:07:37Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51459998473"
         }
       ]
     },
@@ -1117,8 +1117,52 @@
       "repo": "harshmahilang7/systemupdate-bot",
       "model": "nano2 (0 cr) / Flux",
       "fallback": "Cloudflare Flux",
-      "total_count": 203,
+      "total_count": 207,
       "runs": [
+        {
+          "id": 52442858199,
+          "run_number": 206,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "queued",
+          "conclusion": null,
+          "created_at": "2026-12-29T03:41:05Z",
+          "updated_at": "2026-12-29T03:41:15Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52442858199"
+        },
+        {
+          "id": 52430440374,
+          "run_number": 205,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T02:06:28Z",
+          "updated_at": "2026-12-29T02:06:40Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52430440374"
+        },
+        {
+          "id": 52427873213,
+          "run_number": 204,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T01:47:16Z",
+          "updated_at": "2026-12-29T01:47:29Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52427873213"
+        },
+        {
+          "id": 52423114245,
+          "run_number": 203,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T01:11:53Z",
+          "updated_at": "2026-12-29T01:32:31Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52423114245"
+        },
         {
           "id": 52386178288,
           "run_number": 202,
@@ -2174,50 +2218,6 @@
           "created_at": "2026-12-19T17:56:08Z",
           "updated_at": "2026-12-19T17:56:20Z",
           "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50520262102"
-        },
-        {
-          "id": 50516081256,
-          "run_number": 107,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-19T17:15:48Z",
-          "updated_at": "2026-12-19T17:16:00Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50516081256"
-        },
-        {
-          "id": 50508180124,
-          "run_number": 106,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-19T16:00:03Z",
-          "updated_at": "2026-12-19T16:12:56Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50508180124"
-        },
-        {
-          "id": 50425357028,
-          "run_number": 105,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-19T01:27:46Z",
-          "updated_at": "2026-12-19T01:27:59Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50425357028"
-        },
-        {
-          "id": 50418022932,
-          "run_number": 104,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-19T00:26:22Z",
-          "updated_at": "2026-12-19T00:41:39Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50418022932"
         }
       ]
     },
@@ -2227,8 +2227,19 @@
       "repo": "harshmahilang7/film-stock-autopilot",
       "model": "nano2 (0 cr) / veo-lite",
       "fallback": "Sequential Wait Queue",
-      "total_count": 37,
+      "total_count": 38,
       "runs": [
+        {
+          "id": 52408438328,
+          "run_number": 34,
+          "name": "FILM_STOCK Cloud Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-28T23:27:59Z",
+          "updated_at": "2026-12-28T23:29:23Z",
+          "html_url": "https://github.com/harshmahilang7/film-stock-autopilot/actions/runs/52408438328"
+        },
         {
           "id": 52152987653,
           "run_number": 33,
@@ -2899,6 +2910,12 @@
   "outputs": [
     {
       "bot": "System Update Bot",
+      "title": "How to Stop AirPods Pro 3 From Eating Your iPhone Storage",
+      "date": "2026-12-29T07:02:14",
+      "url": "https://systemupdate.in/ios-updates/airpods-pro-3-iphone-storage-bug/"
+    },
+    {
+      "bot": "System Update Bot",
       "title": "PlayStation AI Training Data: What the New Privacy Policy Means for You",
       "date": "2026-12-29T01:49:46",
       "url": "https://systemupdate.in/tech-updates/playstation-ai-training-data-policy/"
@@ -2950,12 +2967,6 @@
       "title": "Firefox Crash on Ubuntu 26.10 After Kernel Update – What to Do",
       "date": "2026-12-26T21:29:55",
       "url": "https://systemupdate.in/linux-updates/firefox-crash-ubuntu-26-10-kernel/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Fix Android Software Update Not Downloading – Step-by-Step Guide",
-      "date": "2026-12-26T17:21:22",
-      "url": "https://systemupdate.in/android-updates/android-software-update-not-downloading/"
     }
   ]
 }
