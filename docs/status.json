@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T03:41:21.018315+00:00",
+  "generated_at": "2026-12-29T11:42:36.531789+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,50 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 154,
+      "total_count": 157,
       "runs": [
+        {
+          "id": 52512991251,
+          "run_number": 29,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2026-12-29T11:41:28Z",
+          "updated_at": "2026-12-29T11:41:46Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52512991251"
+        },
+        {
+          "id": 52481436707,
+          "run_number": 23,
+          "name": "Modern Hinglish 2K + 8H Bhajan Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T08:25:51Z",
+          "updated_at": "2026-12-29T08:55:41Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52481436707"
+        },
+        {
+          "id": 52442895445,
+          "run_number": 84,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T03:41:23Z",
+          "updated_at": "2026-12-29T03:42:12Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52442895445"
+        },
         {
           "id": 52442853693,
           "run_number": 28,
           "name": "Refresh Dashboard Snapshot",
           "event": "schedule",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2026-12-29T03:41:03Z",
-          "updated_at": "2026-12-29T03:41:11Z",
+          "updated_at": "2026-12-29T03:41:24Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52442853693"
         },
         {
@@ -1075,39 +1108,6 @@
           "created_at": "2026-12-23T23:48:25Z",
           "updated_at": "2026-12-23T23:49:11Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51466918932"
-        },
-        {
-          "id": 51465086446,
-          "run_number": 5,
-          "name": "Modern Hinglish 2K + 8H Bhajan Autopilot",
-          "event": "workflow_dispatch",
-          "status": "completed",
-          "conclusion": "cancelled",
-          "created_at": "2026-12-23T23:37:05Z",
-          "updated_at": "2026-12-23T23:43:11Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51465086446"
-        },
-        {
-          "id": 51465084802,
-          "run_number": 33,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T23:37:05Z",
-          "updated_at": "2026-12-23T23:38:00Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51465084802"
-        },
-        {
-          "id": 51464598969,
-          "run_number": 4,
-          "name": "Modern Hinglish 2K + 8H Bhajan Autopilot",
-          "event": "workflow_dispatch",
-          "status": "completed",
-          "conclusion": "failure",
-          "created_at": "2026-12-23T23:34:07Z",
-          "updated_at": "2026-12-23T23:34:36Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51464598969"
         }
       ]
     },
@@ -1117,17 +1117,39 @@
       "repo": "harshmahilang7/systemupdate-bot",
       "model": "nano2 (0 cr) / Flux",
       "fallback": "Cloudflare Flux",
-      "total_count": 207,
+      "total_count": 209,
       "runs": [
+        {
+          "id": 52448212131,
+          "run_number": 208,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T04:22:43Z",
+          "updated_at": "2026-12-29T04:25:19Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52448212131"
+        },
+        {
+          "id": 52446183107,
+          "run_number": 207,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T04:06:53Z",
+          "updated_at": "2026-12-29T04:25:09Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52446183107"
+        },
         {
           "id": 52442858199,
           "run_number": 206,
           "name": "Autopilot",
           "event": "schedule",
-          "status": "queued",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "failure",
           "created_at": "2026-12-29T03:41:05Z",
-          "updated_at": "2026-12-29T03:41:15Z",
+          "updated_at": "2026-12-29T04:14:24Z",
           "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52442858199"
         },
         {
@@ -2196,28 +2218,6 @@
           "created_at": "2026-12-19T19:50:49Z",
           "updated_at": "2026-12-19T19:50:59Z",
           "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50532125554"
-        },
-        {
-          "id": 50527287771,
-          "run_number": 109,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-19T19:03:13Z",
-          "updated_at": "2026-12-19T19:22:38Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50527287771"
-        },
-        {
-          "id": 50520262102,
-          "run_number": 108,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-19T17:56:08Z",
-          "updated_at": "2026-12-19T17:56:20Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50520262102"
         }
       ]
     },
@@ -2227,8 +2227,19 @@
       "repo": "harshmahilang7/film-stock-autopilot",
       "model": "nano2 (0 cr) / veo-lite",
       "fallback": "Sequential Wait Queue",
-      "total_count": 38,
+      "total_count": 39,
       "runs": [
+        {
+          "id": 52476457169,
+          "run_number": 35,
+          "name": "FILM_STOCK Cloud Autopilot",
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-29T07:52:24Z",
+          "updated_at": "2026-12-29T08:00:29Z",
+          "html_url": "https://github.com/harshmahilang7/film-stock-autopilot/actions/runs/52476457169"
+        },
         {
           "id": 52408438328,
           "run_number": 34,
@@ -2653,11 +2664,27 @@
   "lock": {
     "owner": null,
     "released_by": "endless-bhajan",
-    "released_at": "2026-12-28T08:36:06.032011+00:00",
-    "cooldown_until": "2026-12-28T08:41:06.032011+00:00",
+    "released_at": "2026-12-29T08:41:49.991477+00:00",
+    "cooldown_until": "2026-12-29T08:46:49.991477+00:00",
     "waiting": []
   },
   "lock_log": [
+    {
+      "date": "2026-12-29T08:41:50Z",
+      "message": "lock: release by endless-bhajan (cooldown 5m)"
+    },
+    {
+      "date": "2026-12-29T08:39:01Z",
+      "message": "lock: acquire by endless-bhajan (modern-bhajan-visuals)"
+    },
+    {
+      "date": "2026-12-29T07:54:55Z",
+      "message": "lock: release by filmstock (cooldown 5m)"
+    },
+    {
+      "date": "2026-12-29T07:53:30Z",
+      "message": "lock: acquire by filmstock"
+    },
     {
       "date": "2026-12-28T08:36:06Z",
       "message": "lock: release by endless-bhajan (cooldown 5m)"
@@ -2907,66 +2934,5 @@
       "message": "init lock.json"
     }
   ],
-  "outputs": [
-    {
-      "bot": "System Update Bot",
-      "title": "How to Stop AirPods Pro 3 From Eating Your iPhone Storage",
-      "date": "2026-12-29T07:02:14",
-      "url": "https://systemupdate.in/ios-updates/airpods-pro-3-iphone-storage-bug/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "PlayStation AI Training Data: What the New Privacy Policy Means for You",
-      "date": "2026-12-29T01:49:46",
-      "url": "https://systemupdate.in/tech-updates/playstation-ai-training-data-policy/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Fix iPhone Update Error 4000 on Windows and macOS",
-      "date": "2026-12-28T20:05:44",
-      "url": "https://systemupdate.in/ios-updates/fix-iphone-update-error-4000/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "Eztv malware outbreak: how to protect Windows PCs",
-      "date": "2026-12-28T06:44:35",
-      "url": "https://systemupdate.in/security-news/eztv-malware-windows-protection/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "Google Gemini adds cryptanalysis safeguards to Carbon and Neon",
-      "date": "2026-12-28T03:14:59",
-      "url": "https://systemupdate.in/security-news/google-gemini-cryptanalysis-safeguards/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Hide the 33-Year-Old BogoMIPS Benchmark on Your Linux PC",
-      "date": "2026-12-27T22:02:04",
-      "url": "https://systemupdate.in/linux-updates/hide-bogomips-fake-benchmark-linux/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Fix Android Error 491 in the Play Store",
-      "date": "2026-12-27T17:27:30",
-      "url": "https://systemupdate.in/android-updates/fix-android-error-491-play-store/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Fix Outlook Emails Going to the Other Tab",
-      "date": "2026-12-27T06:24:00",
-      "url": "https://systemupdate.in/windows-updates/outlook-emails-other-tab/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Fix VLC Streaming Issues: 4 Simple Feature Tweaks",
-      "date": "2026-12-27T02:41:56",
-      "url": "https://systemupdate.in/tech-updates/vlc-streaming-issues-fix/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "Firefox Crash on Ubuntu 26.10 After Kernel Update – What to Do",
-      "date": "2026-12-26T21:29:55",
-      "url": "https://systemupdate.in/linux-updates/firefox-crash-ubuntu-26-10-kernel/"
-    }
-  ]
+  "outputs": []
 }
