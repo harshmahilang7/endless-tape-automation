@@ -1813,9 +1813,33 @@ def main() -> None:
 
         clean_single_desc = clean_youtube_description(song_meta.get("description", ab1["primary_title"]))
         init_privacy = getattr(args, "initial_privacy", "private")
-        priv_flags_single = ["--privacy", init_privacy] + (["--schedule-private"] if init_privacy == "private" else [])
-        priv_flags_8h = ["--privacy", "private"] + (["--schedule-private"] if init_privacy == "private" else ["--delay-hours", "96"])
-        priv_flags_reel = ["--privacy", "private"] + (["--schedule-private"] if init_privacy == "private" else ["--delay-hours", "50"])
+        can_manage_yt = True
+        if init_privacy == "private":
+            try:
+                from youtube_upload import check_youtube_manage_scope
+
+                can_manage_yt = check_youtube_manage_scope()
+            except Exception:
+                can_manage_yt = True
+            if not can_manage_yt:
+                print(
+                    "[upload] Current YT_REFRESH_TOKEN has upload-only scope (no full youtube manage scope); "
+                    "using private copyright-soak publishAt timers (Single +6h, Short +8h, 8H +48h) so nothing gets stuck in private.",
+                    flush=True,
+                )
+
+        if init_privacy == "private" and can_manage_yt:
+            priv_flags_single = ["--privacy", "private", "--schedule-private"]
+            priv_flags_8h = ["--privacy", "private", "--schedule-private"]
+            priv_flags_reel = ["--privacy", "private", "--schedule-private"]
+        elif init_privacy == "private":
+            priv_flags_single = ["--privacy", "private", "--delay-hours", "6"]
+            priv_flags_8h = ["--privacy", "private", "--delay-hours", "48"]
+            priv_flags_reel = ["--privacy", "private", "--delay-hours", "8"]
+        else:
+            priv_flags_single = ["--privacy", "public"]
+            priv_flags_8h = ["--privacy", "private", "--delay-hours", "96"]
+            priv_flags_reel = ["--privacy", "private", "--delay-hours", "50"]
 
         if not (upload_state.get("single") or {}).get("video_id"):
             s_out = work_dir / "up_single.json"

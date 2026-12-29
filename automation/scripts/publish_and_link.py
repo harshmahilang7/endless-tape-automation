@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 from hd_image_gen import clean_youtube_description
-from youtube_upload import _attach_playlists, _get_youtube_client, _trim_tags
+from youtube_upload import _attach_playlists, _get_youtube_client, _trim_tags, check_youtube_manage_scope
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 QUEUE_FILE = REPO_ROOT / "automation" / "state" / "pending_releases.json"
@@ -251,6 +251,14 @@ def process_pending_releases(
         return {"processed": 0, "updated": 0}
 
     yt = _get_youtube_client()
+    if not dry_run and not check_youtube_manage_scope(yt):
+        print(
+            "[publish] Current YT_REFRESH_TOKEN has upload-only scope; waiting until full 'https://www.googleapis.com/auth/youtube' "
+            "scope is granted before modifying playlists or flipping visibility. Skipping safely.",
+            flush=True,
+        )
+        return {"processed": 0, "skipped_upload_only_scope": 1}
+
     now = _utc_now()
     stats = {"processed": 0, "published_single": 0, "scheduled_8h": 0, "published_short": 0, "copyright_blocked": 0}
     has_studio = bool(storage_state and storage_state.exists())
@@ -436,13 +444,15 @@ def process_pending_releases(
                     reel["scheduled"] = True
                     reel["scheduled_publish_at_utc"] = pub_iso_r
 
-        # Check completion
+        # Check completion (without requiring Studio session when user keeps Community Post disabled)
         single_ok = (not s_vid) or bool(single.get("published"))
         long_ok = (not l_vid) or bool(stream_8h.get("published") or stream_8h.get("scheduled"))
         reel_ok = (not r_vid) or bool(reel.get("published") or reel.get("scheduled"))
         if single_ok and long_ok and reel_ok:
-            if (not has_studio) or (cp.get("published") and (not r_vid or reel.get("related_linked"))):
-                entry["status"] = "completed" if (cp.get("published") or not cp.get("text_rel")) else "published_api_awaiting_studio"
+            if not has_studio:
+                entry["status"] = "completed"
+            elif cp.get("published") and (not r_vid or reel.get("related_linked")):
+                entry["status"] = "completed"
             else:
                 entry["status"] = "partial_studio_pending"
             if entry["status"] == "completed" and kit_dir.exists() and not dry_run:

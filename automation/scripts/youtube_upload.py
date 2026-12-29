@@ -67,6 +67,20 @@ def _get_youtube_client():
     return build("youtube", "v3", credentials=creds)
 
 
+def check_youtube_manage_scope(yt=None) -> bool:
+    """Return True only if YT_REFRESH_TOKEN includes full youtube manage scope (not upload-only)."""
+    try:
+        client = yt or _get_youtube_client()
+        client.channels().list(part="id", mine=True).execute()
+        return True
+    except Exception as exc:
+        msg = str(exc).lower()
+        if "insufficientpermissions" in msg or "insufficient authentication scopes" in msg:
+            return False
+        # Transient network glitches shouldn't wrongly downgrade full tokens
+        return True
+
+
 def _list_my_playlists(yt) -> list[dict]:
     items: list[dict] = []
     page_token: str | None = None

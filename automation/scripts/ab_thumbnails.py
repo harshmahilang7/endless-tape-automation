@@ -298,14 +298,100 @@ def _score_thumbnail_visual(jpg_path: Path, item: dict) -> dict[str, float]:
     }
 
 
+def _pick_best_thumbnails_vision(
+    thumb_paths: list[Path],
+    title_variants: list[str],
+    thumbnail_variants: list[dict[str, str]],
+    visual_metrics: list[dict[str, float]],
+    *,
+    is_8h: bool,
+) -> dict | None:
+    """Ask Groq Vision (Llama-4 Scout/Maverick) to inspect all 3 rendered thumbnails side-by-side and choose the cleanest, highest-CTR winner."""
+    try:
+        from io import BytesIO
+        import urllib.request
+        from groq_resilient import GROQ_CHAT_URL, _extract_json_object, load_groq_keys
+    except Exception:
+        return None
+
+    keys = load_groq_keys()
+    if not keys:
+        return None
+
+    encoded_cards: list[str] = []
+    for p in thumb_paths[:3]:
+        if not p.exists():
+            return None
+        try:
+            with Image.open(p) as im:
+                rgb = im.convert("RGB")
+                rgb.thumbnail((640, 360), Image.Resampling.LANCZOS)
+                buf = BytesIO()
+                rgb.save(buf, format="JPEG", quality=82)
+                encoded_cards.append("data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii"))
+        except Exception:
+            return None
+
+    n_t = max(1, min(3, len(title_variants)))
+    n_v = len(encoded_cards)
+    prompt_txt = (
+        f"You are inspecting {n_v} rendered 16:9 YouTube thumbnails ({'8-Hour Sleep/Meditation Stream' if is_8h else '2K Devotional Song'}) "
+        "labeled Image 0, Image 1, Image 2 in order.\n"
+        "Compare them strictly visually for:\n"
+        "1) Deity face/eyes/crown fully visible & NEVER covered by text/pill/watermark or awkwardly cropped.\n"
+        "2) Crisp high-contrast readable headline/subhead text against background.\n"
+        "3) Emotional devotional beauty, clean artwork (no anatomy/diffusion glitches), strongest mobile click-through appeal.\n"
+        f"Titles:\n" + "\n".join(f"Title {i}: {title_variants[i]}" for i in range(n_t)) + "\n\n"
+        f"Objective metrics: {json.dumps(visual_metrics[:n_v])}\n"
+        "Respond ONLY with valid JSON: {\"best_thumb_idx\": 0|1|2, \"best_title_idx\": 0|1|2, \"reason\": \"short visual comparison reason <=140 chars\"}"
+    )
+    content_parts: list[dict] = [{"type": "text", "text": prompt_txt}]
+    for i, uri in enumerate(encoded_cards):
+        content_parts.append({"type": "text", "text": f"Candidate Image {i}:"})
+        content_parts.append({"type": "image_url", "image_url": {"url": uri}})
+
+    vision_models = ("meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-12e-instruct")
+    for model_id in vision_models:
+        for key in keys[:3]:
+            payload = {
+                "model": model_id,
+                "messages": [{"role": "user", "content": content_parts}],
+                "temperature": 0.15,
+                "max_tokens": 512,
+                "response_format": {"type": "json_object"},
+            }
+            req = urllib.request.Request(
+                GROQ_CHAT_URL,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "EndlessTape-Vision/1.0"},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=35) as resp:
+                    raw = json.loads(resp.read().decode("utf-8"))
+                txt = raw["choices"][0]["message"]["content"]
+                obj = _extract_json_object(txt)
+                bt = obj.get("best_title_idx")
+                bv = obj.get("best_thumb_idx")
+                if isinstance(bt, int) and 0 <= bt < n_t and isinstance(bv, int) and 0 <= bv < n_v:
+                    return {
+                        "best_title_idx": bt,
+                        "best_thumb_idx": bv,
+                        "reason": f"[Vision {model_id.split('/')[-1]}] " + str(obj.get("reason") or "best visual face & CTR clarity")[:130],
+                    }
+            except Exception:
+                continue
+    return None
+
+
 def _pick_best_ab_indices(
     title_variants: list[str],
     thumbnail_variants: list[dict[str, str]],
     visual_metrics: list[dict[str, float]],
     *,
     is_8h: bool,
+    thumb_paths: list[Path] | None = None,
 ) -> tuple[int, int, str]:
-    """Analyze all 3 Title & Thumbnail candidates via visual quality + Groq CTR critic and return `(best_title_idx, best_thumb_idx, reason)`."""
+    """Analyze all 3 Title & Thumbnail candidates via Groq Vision + visual sharpness + CTR critic and return `(best_title_idx, best_thumb_idx, reason)`."""
     n_t = max(1, min(3, len(title_variants)))
     n_v = max(1, min(3, len(visual_metrics)))
 
@@ -316,6 +402,16 @@ def _pick_best_ab_indices(
         + (8.0 if ("|" in title_variants[i] or "–" in title_variants[i] or "—" in title_variants[i]) else 0.0)
         - i * 0.5,
     )
+
+    if thumb_paths:
+        vis_pick = _pick_best_thumbnails_vision(
+            thumb_paths, title_variants, thumbnail_variants, visual_metrics, is_8h=is_8h
+        )
+        if vis_pick is not None:
+            bv_idx = int(vis_pick["best_thumb_idx"])
+            if visual_metrics[best_vis_idx]["visual_score"] - visual_metrics[bv_idx]["visual_score"] > 22.0:
+                bv_idx = best_vis_idx
+            return int(vis_pick["best_title_idx"]), bv_idx, vis_pick["reason"]
 
     try:
         from groq_resilient import call_groq_complete_json
@@ -421,6 +517,7 @@ def build_ab_package(
         thumbnail_variants[:3],
         vis_metrics,
         is_8h=is_8h,
+        thumb_paths=[Path(p) for p in out_thumbs],
     )
     ordered_thumbs = [out_thumbs[best_th_idx]] + [p for i, p in enumerate(out_thumbs) if i != best_th_idx]
     primary_title = title_variants[best_t_idx] if title_variants else ""
