@@ -100,5 +100,111 @@
       "image_rel": "automation/state/kits/20261229_1844_neel_raatri_murli_soulful_krishna_mi/community_post.jpg",
       "published": false
     }
+  },
+  {
+    "release_id": "20261230_0829_anant_shyamala_raag_divine_vishnu_du",
+    "status": "pending_verification",
+    "created_at_utc": "2026-12-30T08:29:36Z",
+    "soak_until_utc": "2026-12-30T09:59:36Z",
+    "deity": "Bhagwan Vishnu",
+    "title": "Anant Shyamala Raag – Sacred Vishnu Duet for Pausha Putrada Ekadashi | Sitar & Bell Bliss",
+    "description": "Anant Shyamala Raag invites you into a luminous night of devotion, where the timeless voice of Vishnu mingles with the gentle echo of temple bells. This fresh Hinglish duet is crafted for the sacred Pausha Putrada Ekadashi, a day when families seek the blessings of children and prosperity.\n\nThe lyrics weave a tender tapestry of Hindi and English, honoring Vishnu's compassionate presence while echoing modern heartfelt expression. Each line is designed to be sung slowly, letting the melody breathe, as a male and female vocalist share the sacred space, supported by a warm harmonium backdrop.\n\nPanchang Note: Pausha Putrada Ekadashi falls in the month of Pausha, a period marked by cool evenings and deep introspection. It is an auspicious moment to chant for the well‑being of offspring and to invoke Vishnu’s protective grace.\n\n• Sitar – melodic lead, soulful resonance\n• Tabla & Pakhawaj – gentle rhythmic cycle\n• Temple Bell (Ghanti) – clear, ringing accent\n• Sarangi – emotive swells\n• Harmonium – subtle harmonic support\n• Acoustic Guitar – soft ambient texture\n• Flute – airy counter‑melody\n• Bass Tanpura – drone foundation\n\nLet the music guide you into a sanctuary of peace, perfect for meditation, study, or a quiet evening of prayer. May the divine vibrations bring you serenity, love, and the fulfillment of heartfelt wishes.\n\n#VishnuDuet #PaushaEkadashi #ClassicSitar #TempleBell #HinglishBhajan #DevotionalMusic #80BPM #SacredKirtan #SpiritualMeditation #IndianClassical #DivineMelody #PeacefulListening",
+    "tags": [
+      "Vishnu duet",
+      "Pausha Putrada Ekadashi",
+      "Classic Sitar",
+      "Temple Bell",
+      "Devotional music",
+      "Hinglish bhajan",
+      "Indian classical",
+      "Male female devotional",
+      "80 BPM",
+      "Sacred kirtan",
+      "Spiritual meditation",
+      "Temple music",
+      "Sitar and tabla",
+      "Harmony vocals",
+      "Divine Vishnu",
+      "Bhakti",
+      "Indian devotional",
+      "Meditation music",
+      "Peaceful chanting",
+      "Traditional Indian",
+      "Soulful bhajan",
+      "Hinglish devotional",
+      "Vishnu bhajan",
+      "Pausha Ekadashi",
+      "Spiritual serenity",
+      "Acoustic devotional"
+    ],
+    "playlists": {
+      "single": [
+        "Bhagwan Vishnu Bhajans | Endless Tape",
+        "Endless Tape Bhakti Podcast"
+      ],
+      "stream_8h": [
+        "8 Hours Non-Stop Bhakti Streams",
+        "Endless Tape Bhakti Podcast"
+      ],
+      "reel": [
+        "Endless Tape Bhakti Shorts"
+      ]
+    },
+    "single": {
+      "video_id": "sIMT2Nki720",
+      "url": "https://www.youtube.com/watch?v=sIMT2Nki720",
+      "thumbnail_set": true,
+      "playlists": [],
+      "published": false,
+      "target_publish_at_utc": "2026-12-30T09:59:36Z",
+      "ab_titles": [
+        "Anant Shyamala Raag – Sacred Vishnu Duet for Pausha Putrada Ekadashi | Sitar & Bell Bliss",
+        "Divine Vishnu Kirtan – Classic Sitar & Temple Bell Harmony on Pausha Ekadashi | Serene 80 BPM",
+        "Vishnu's Eternal Melody – Male Female Classical Duet for Pausha Putrada | Blissful Devotional Flow"
+      ],
+      "ab_thumbnails": [
+        "automation/state/kits/20261230_0829_anant_shyamala_raag_divine_vishnu_du/single_v1.jpg",
+        "automation/state/kits/20261230_0829_anant_shyamala_raag_divine_vishnu_du/single_v2.jpg",
+        "automation/state/kits/20261230_0829_anant_shyamala_raag_divine_vishnu_du/single_v3.jpg"
+      ],
+      "ab_applied": false
+    },
+    "stream_8h": {
+      "video_id": "PGlcrptt2ns",
+      "url": "https://www.youtube.com/watch?v=PGlcrptt2ns",
+      "thumbnail_set": true,
+      "playlists": [],
+      "title": "8 HOURS Divine Vishnu Duet – Classic Sitar & Temple Bell on Pausha Ekadashi | Sacred Sleep",
+      "published": false,
+      "scheduled": false,
+      "target_publish_at_utc": "2026-12-31T20:29:36Z",
+      "ab_titles": [
+        "Anant Shyamala Raag – 8 HOURS Vishnu Kirtan for Pausha Putrada Ekadashi | Deep Meditation",
+        "8 HOURS Divine Vishnu Duet – Classic Sitar & Temple Bell on Pausha Ekadashi | Sacred Sleep",
+        "Vishnu’s 8 HOURS Bliss – Continuous Classical Duet for Pausha Putrada | Eternal Calm"
+      ],
+      "ab_thumbnails": [
+        "automation/state/kits/20261230_0829_anant_shyamala_raag_divine_vishnu_du/8h_v1.jpg",
+        "automation/state/kits/20261230_0829_anant_shyamala_raag_divine_vishnu_du/8h_v2.jpg",
+        "automation/state/kits/20261230_0829_anant_shyamala_raag_divine_vishnu_du/8h_v3.jpg"
+      ],
+      "ab_applied": false
+    },
+    "reel": {
+      "video_id": "1PFUOt_C5hw",
+      "url": "https://www.youtube.com/watch?v=1PFUOt_C5hw",
+      "thumbnail_set": true,
+      "playlists": [],
+      "title": "Vishnu’s Whispering Flute ✨ #Shorts – Pausha Putrada Ekadashi Blessings",
+      "published": false,
+      "scheduled": false,
+      "related_linked": false,
+      "target_publish_at_utc": "2026-12-30T12:29:36Z"
+    },
+    "community_post": {
+      "text_rel": "automation/state/kits/20261230_0829_anant_shyamala_raag_divine_vishnu_du/community_post.txt",
+      "image_rel": "automation/state/kits/20261230_0829_anant_shyamala_raag_divine_vishnu_du/community_post.jpg",
+      "published": false
+    }
   }
 ]
