@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T15:24:51.348723+00:00",
+  "generated_at": "2026-12-30T21:31:29.186080+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,50 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 175,
+      "total_count": 178,
       "runs": [
+        {
+          "id": 52844062181,
+          "run_number": 34,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2026-12-30T21:31:12Z",
+          "updated_at": "2026-12-30T21:31:18Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52844062181"
+        },
+        {
+          "id": 52798149072,
+          "run_number": 3,
+          "name": "Copyright-Safe Publisher, Shorts Linker & Community Poster",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-30T17:03:42Z",
+          "updated_at": "2026-12-30T17:04:23Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52798149072"
+        },
+        {
+          "id": 52780270132,
+          "run_number": 94,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-30T15:24:54Z",
+          "updated_at": "2026-12-30T15:25:52Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52780270132"
+        },
         {
           "id": 52780213294,
           "run_number": 33,
           "name": "Refresh Dashboard Snapshot",
           "event": "schedule",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2026-12-30T15:24:34Z",
-          "updated_at": "2026-12-30T15:24:41Z",
+          "updated_at": "2026-12-30T15:24:56Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52780213294"
         },
         {
@@ -1075,39 +1108,6 @@
           "created_at": "2026-12-24T08:46:51Z",
           "updated_at": "2026-12-24T08:47:57Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51548729489"
-        },
-        {
-          "id": 51545929274,
-          "run_number": 44,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T08:29:59Z",
-          "updated_at": "2026-12-24T08:31:02Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51545929274"
-        },
-        {
-          "id": 51543316563,
-          "run_number": 13,
-          "name": "Modern Hinglish 2K + 8H Bhajan Autopilot",
-          "event": "workflow_dispatch",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T08:13:58Z",
-          "updated_at": "2026-12-24T08:39:59Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51543316563"
-        },
-        {
-          "id": 51543315658,
-          "run_number": 43,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T08:13:57Z",
-          "updated_at": "2026-12-24T08:14:46Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51543315658"
         }
       ]
     },
@@ -1117,8 +1117,41 @@
       "repo": "harshmahilang7/systemupdate-bot",
       "model": "nano2 (0 cr) / Flux",
       "fallback": "Cloudflare Flux",
-      "total_count": 225,
+      "total_count": 228,
       "runs": [
+        {
+          "id": 52808482362,
+          "run_number": 227,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-30T18:01:45Z",
+          "updated_at": "2026-12-30T18:01:57Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52808482362"
+        },
+        {
+          "id": 52802494793,
+          "run_number": 226,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-30T17:27:45Z",
+          "updated_at": "2026-12-30T17:28:31Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52802494793"
+        },
+        {
+          "id": 52798720577,
+          "run_number": 225,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-30T17:06:47Z",
+          "updated_at": "2026-12-30T17:28:23Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52798720577"
+        },
         {
           "id": 52772181250,
           "run_number": 224,
@@ -2185,39 +2218,6 @@
           "created_at": "2026-12-21T22:29:08Z",
           "updated_at": "2026-12-21T22:48:38Z",
           "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50914739149"
-        },
-        {
-          "id": 50907709136,
-          "run_number": 128,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-21T21:51:27Z",
-          "updated_at": "2026-12-21T21:51:41Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50907709136"
-        },
-        {
-          "id": 50900926644,
-          "run_number": 127,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-21T21:15:49Z",
-          "updated_at": "2026-12-21T21:16:00Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50900926644"
-        },
-        {
-          "id": 50890982532,
-          "run_number": 126,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-21T20:23:35Z",
-          "updated_at": "2026-12-21T20:38:59Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50890982532"
         }
       ]
     },
@@ -2227,8 +2227,19 @@
       "repo": "harshmahilang7/film-stock-autopilot",
       "model": "nano2 (0 cr) / veo-lite",
       "fallback": "Sequential Wait Queue",
-      "total_count": 46,
+      "total_count": 47,
       "runs": [
+        {
+          "id": 52832552036,
+          "run_number": 39,
+          "name": "FILM_STOCK Cloud Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-30T20:21:20Z",
+          "updated_at": "2026-12-30T20:45:31Z",
+          "html_url": "https://github.com/harshmahilang7/film-stock-autopilot/actions/runs/52832552036"
+        },
         {
           "id": 52766789007,
           "run_number": 4,
@@ -3014,6 +3025,12 @@
   "outputs": [
     {
       "bot": "System Update Bot",
+      "title": "Red Hat Ansible Galaxy breach forces offline shutdown",
+      "date": "2026-12-30T22:58:07",
+      "url": "https://systemupdate.in/tech-updates/red-hat-ansible-galaxy-breach/"
+    },
+    {
+      "bot": "System Update Bot",
       "title": "How to Fix Android Error 963 on Google Play",
       "date": "2026-12-30T18:31:50",
       "url": "https://systemupdate.in/android-updates/fix-android-error-963-google-play/"
@@ -3065,12 +3082,6 @@
       "title": "Eztv malware outbreak: how to protect Windows PCs",
       "date": "2026-12-28T06:44:35",
       "url": "https://systemupdate.in/security-news/eztv-malware-windows-protection/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "Google Gemini adds cryptanalysis safeguards to Carbon and Neon",
-      "date": "2026-12-28T03:14:59",
-      "url": "https://systemupdate.in/security-news/google-gemini-cryptanalysis-safeguards/"
     }
   ]
 }
