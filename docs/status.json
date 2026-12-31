@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-31T08:56:44.563596+00:00",
+  "generated_at": "2026-12-31T16:58:05.192452+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,39 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 186,
+      "total_count": 188,
       "runs": [
+        {
+          "id": 53003979636,
+          "run_number": 37,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2026-12-31T16:57:48Z",
+          "updated_at": "2026-12-31T16:57:54Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/53003979636"
+        },
+        {
+          "id": 52935309420,
+          "run_number": 98,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-31T08:56:46Z",
+          "updated_at": "2026-12-31T08:57:28Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52935309420"
+        },
         {
           "id": 52935270372,
           "run_number": 36,
           "name": "Refresh Dashboard Snapshot",
           "event": "schedule",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2026-12-31T08:56:28Z",
-          "updated_at": "2026-12-31T08:56:35Z",
+          "updated_at": "2026-12-31T08:56:48Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52935270372"
         },
         {
@@ -1086,28 +1108,6 @@
           "created_at": "2026-12-24T14:48:33Z",
           "updated_at": "2026-12-24T14:49:20Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51608137908"
-        },
-        {
-          "id": 51578587931,
-          "run_number": 51,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T11:48:04Z",
-          "updated_at": "2026-12-24T11:48:47Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51578587931"
-        },
-        {
-          "id": 51578013576,
-          "run_number": 50,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T11:44:26Z",
-          "updated_at": "2026-12-24T11:45:17Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51578013576"
         }
       ]
     },
@@ -1117,8 +1117,41 @@
       "repo": "harshmahilang7/systemupdate-bot",
       "model": "nano2 (0 cr) / Flux",
       "fallback": "Cloudflare Flux",
-      "total_count": 234,
+      "total_count": 237,
       "runs": [
+        {
+          "id": 52985256411,
+          "run_number": 236,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-31T14:51:51Z",
+          "updated_at": "2026-12-31T14:52:01Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52985256411"
+        },
+        {
+          "id": 52975635702,
+          "run_number": 235,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-31T13:45:48Z",
+          "updated_at": "2026-12-31T13:46:01Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52975635702"
+        },
+        {
+          "id": 52970271942,
+          "run_number": 234,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-31T13:08:25Z",
+          "updated_at": "2026-12-31T13:26:41Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52970271942"
+        },
         {
           "id": 52890376695,
           "run_number": 233,
@@ -2185,39 +2218,6 @@
           "created_at": "2026-12-22T20:46:21Z",
           "updated_at": "2026-12-22T21:03:19Z",
           "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51165689992"
-        },
-        {
-          "id": 51156369880,
-          "run_number": 137,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-22T20:02:17Z",
-          "updated_at": "2026-12-22T20:02:30Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51156369880"
-        },
-        {
-          "id": 51150876487,
-          "run_number": 136,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-22T19:36:03Z",
-          "updated_at": "2026-12-22T19:36:14Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51150876487"
-        },
-        {
-          "id": 51132143086,
-          "run_number": 135,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-22T18:09:20Z",
-          "updated_at": "2026-12-22T18:20:38Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51132143086"
         }
       ]
     },
@@ -2227,8 +2227,19 @@
       "repo": "harshmahilang7/film-stock-autopilot",
       "model": "nano2 (0 cr) / veo-lite",
       "fallback": "Sequential Wait Queue",
-      "total_count": 49,
+      "total_count": 50,
       "runs": [
+        {
+          "id": 52981038768,
+          "run_number": 7,
+          "name": "FILM_STOCK Publish & Copyright Checker",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-31T14:23:03Z",
+          "updated_at": "2026-12-31T14:23:22Z",
+          "html_url": "https://github.com/harshmahilang7/film-stock-autopilot/actions/runs/52981038768"
+        },
         {
           "id": 52913374512,
           "run_number": 6,
@@ -3047,6 +3058,12 @@
   "outputs": [
     {
       "bot": "System Update Bot",
+      "title": "How to Fix iPhone “Unable to Check for Update” Errors",
+      "date": "2026-12-31T18:56:25",
+      "url": "https://systemupdate.in/ios-updates/fix-iphone-unable-check-update/"
+    },
+    {
+      "bot": "System Update Bot",
       "title": "Red Hat Ansible Galaxy breach forces offline shutdown",
       "date": "2026-12-30T22:58:07",
       "url": "https://systemupdate.in/tech-updates/red-hat-ansible-galaxy-breach/"
@@ -3098,12 +3115,6 @@
       "title": "How to Fix iPhone Update Error 4000 on Windows and macOS",
       "date": "2026-12-28T20:05:44",
       "url": "https://systemupdate.in/ios-updates/fix-iphone-update-error-4000/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "Eztv malware outbreak: how to protect Windows PCs",
-      "date": "2026-12-28T06:44:35",
-      "url": "https://systemupdate.in/security-news/eztv-malware-windows-protection/"
     }
   ]
 }
