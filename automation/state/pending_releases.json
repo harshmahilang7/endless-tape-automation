@@ -206,5 +206,109 @@
       "image_rel": "automation/state/kits/20261230_0829_anant_shyamala_raag_divine_vishnu_du/community_post.jpg",
       "published": false
     }
+  },
+  {
+    "release_id": "20261231_0839_shakti_saaz_maa_durga_s_whispering_n",
+    "status": "pending_verification",
+    "created_at_utc": "2026-12-31T08:39:14Z",
+    "soak_until_utc": "2026-12-31T10:09:14Z",
+    "deity": "Maa Durga",
+    "title": "Shakti Saaz: Divine Durga Duet | Acoustic Guitar, Tabla & Bansuri",
+    "description": "An intimate night of devotion unfolds as the gentle strings of a nylon‑guitar meet the subtle beats of tabla, weaving a luminous tapestry for Maa Durga on Kala Ashtami. This unplugged acoustic prayer captures the serene glow of brass diyas and the soft rustle of incense, inviting listeners into a sacred space where heart and soul resonate with divine energy.\n\nIn this fresh Hinglish bhakti duet, a male and female classical vocalist blend their voices with a warm harmonium backdrop, echoing the timeless reverence of Durga’s fierce yet compassionate presence. Each phrase is crafted to awaken inner shakti, offering solace and strength for the modern seeker.\n\nPanchang Note: Today is Krishna Paksha Tithi 8, Kala Ashtami Devi Bhakti – an auspicious night for invoking Maa Durga’s protective blessings and inner power.\n\n• Acoustic Nylon‑String Guitar\n• Tabla (Dayan & Bayan)\n• Bansuri (Flute)\n• Harmonium\n• Classical Vocal Duet (Male & Female)\n• Subtle Reverb & Ambient Temple Ambience\n\nLet the melody guide your meditation, deepen your prayer, and fill your night with divine light. May the rhythm of the tabla and the whisper of the guitar bring you peace, courage, and an ever‑lasting connection to the Mother Goddess.\n\n#MaaDurga #KalaAshtami #AcousticBhakti #GuitarTabla #DevotionalMusic #NightPrayer #SpiritualMeditation #IndianClassical #Harmonium #Bansuri #PeacefulNight #Bhakti2024 #ShaktiSaaz #DivineDuet #MeditationMusic #RelaxingBhajan",
+    "tags": [
+      "Maa Durga",
+      "Durga Bhakti",
+      "Kala Ashtami",
+      "Acoustic Bhakti",
+      "Guitar Tabla",
+      "Unplugged Devotional",
+      "Indian Classical Duet",
+      "Harmonium",
+      "Bansuri",
+      "Devotional Music",
+      "Spiritual Meditation",
+      "Night Prayer",
+      "Bhakti 2024",
+      "Shakti Saaz",
+      "Divine Duet",
+      "Acoustic Guitar",
+      "Tabla Rhythm",
+      "Indian Devotional",
+      "Bhakti Song",
+      "Durga Ashtami",
+      "Kal Ashtami Vandan",
+      "Peaceful Night",
+      "Meditation Music",
+      "Relaxing Bhajan"
+    ],
+    "playlists": {
+      "single": [
+        "Maa Durga Bhajans | Endless Tape",
+        "Endless Tape Bhakti Podcast"
+      ],
+      "stream_8h": [
+        "8 Hours Non-Stop Bhakti Streams",
+        "Endless Tape Bhakti Podcast"
+      ],
+      "reel": [
+        "Endless Tape Bhakti Shorts"
+      ]
+    },
+    "single": {
+      "video_id": "mRPBTjRWiak",
+      "url": "https://www.youtube.com/watch?v=mRPBTjRWiak",
+      "thumbnail_set": true,
+      "playlists": [],
+      "published": false,
+      "target_publish_at_utc": "2026-12-31T10:09:14Z",
+      "ab_titles": [
+        "Shakti Saaz: Divine Durga Duet | Acoustic Guitar, Tabla & Bansuri",
+        "Maa Durga’s Night Whisper – Serene Acoustic Bhakti with Harmonium Echoes",
+        "Kala Ashtami Blessings: Gentle Guitar & Tabla Prayer for Durga’s Grace"
+      ],
+      "ab_thumbnails": [
+        "automation/state/kits/20261231_0839_shakti_saaz_maa_durga_s_whispering_n/single_v1.jpg",
+        "automation/state/kits/20261231_0839_shakti_saaz_maa_durga_s_whispering_n/single_v2.jpg",
+        "automation/state/kits/20261231_0839_shakti_saaz_maa_durga_s_whispering_n/single_v3.jpg"
+      ],
+      "ab_applied": false
+    },
+    "stream_8h": {
+      "video_id": "R79MruyZgO0",
+      "url": "https://www.youtube.com/watch?v=R79MruyZgO0",
+      "thumbnail_set": true,
+      "playlists": [],
+      "title": "8 HOURS – Maa Durga’s Kala Ashtami Night Prayer | Acoustic Guitar & Tabla",
+      "published": false,
+      "scheduled": false,
+      "target_publish_at_utc": "2027-01-01T20:39:14Z",
+      "ab_titles": [
+        "8 HOURS – Maa Durga’s Kala Ashtami Night Prayer | Acoustic Guitar & Tabla",
+        "8 HOURS of Shakti Saaz – Continuous Durga Bhakti for Deep Meditation",
+        "8 Ghante – Divine Durga Duet – Unplugged Guitar & Tabla Flow"
+      ],
+      "ab_thumbnails": [
+        "automation/state/kits/20261231_0839_shakti_saaz_maa_durga_s_whispering_n/8h_v1.jpg",
+        "automation/state/kits/20261231_0839_shakti_saaz_maa_durga_s_whispering_n/8h_v2.jpg",
+        "automation/state/kits/20261231_0839_shakti_saaz_maa_durga_s_whispering_n/8h_v3.jpg"
+      ],
+      "ab_applied": false
+    },
+    "reel": {
+      "video_id": "ysgJ0io3iW0",
+      "url": "https://www.youtube.com/watch?v=ysgJ0io3iW0",
+      "thumbnail_set": true,
+      "playlists": [],
+      "title": "#Shorts Durga’s Whispering Saaz – Night Prayer in 30 Sec",
+      "published": false,
+      "scheduled": false,
+      "related_linked": false,
+      "target_publish_at_utc": "2026-12-31T12:39:14Z"
+    },
+    "community_post": {
+      "text_rel": "automation/state/kits/20261231_0839_shakti_saaz_maa_durga_s_whispering_n/community_post.txt",
+      "image_rel": "automation/state/kits/20261231_0839_shakti_saaz_maa_durga_s_whispering_n/community_post.jpg",
+      "published": false
+    }
   }
 ]
