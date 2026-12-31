@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T21:31:29.186080+00:00",
+  "generated_at": "2026-12-31T01:56:47.172316+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,50 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 178,
+      "total_count": 181,
       "runs": [
+        {
+          "id": 52882434054,
+          "run_number": 35,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2026-12-31T01:56:30Z",
+          "updated_at": "2026-12-31T01:56:37Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52882434054"
+        },
+        {
+          "id": 52863840113,
+          "run_number": 4,
+          "name": "Copyright-Safe Publisher, Shorts Linker & Community Poster",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-30T23:40:10Z",
+          "updated_at": "2026-12-30T23:41:15Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52863840113"
+        },
+        {
+          "id": 52844114519,
+          "run_number": 95,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-30T21:31:31Z",
+          "updated_at": "2026-12-30T21:32:26Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52844114519"
+        },
         {
           "id": 52844062181,
           "run_number": 34,
           "name": "Refresh Dashboard Snapshot",
           "event": "schedule",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2026-12-30T21:31:12Z",
-          "updated_at": "2026-12-30T21:31:18Z",
+          "updated_at": "2026-12-30T21:31:32Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/52844062181"
         },
         {
@@ -1075,39 +1108,6 @@
           "created_at": "2026-12-24T10:14:36Z",
           "updated_at": "2026-12-24T10:15:30Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51563420538"
-        },
-        {
-          "id": 51549679617,
-          "run_number": 14,
-          "name": "Modern Hinglish 2K + 8H Bhajan Autopilot",
-          "event": "workflow_dispatch",
-          "status": "completed",
-          "conclusion": "failure",
-          "created_at": "2026-12-24T08:52:45Z",
-          "updated_at": "2026-12-24T09:06:43Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51549679617"
-        },
-        {
-          "id": 51549676688,
-          "run_number": 46,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T08:52:43Z",
-          "updated_at": "2026-12-24T08:53:34Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51549676688"
-        },
-        {
-          "id": 51548729489,
-          "run_number": 45,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T08:46:51Z",
-          "updated_at": "2026-12-24T08:47:57Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51548729489"
         }
       ]
     },
@@ -1117,8 +1117,52 @@
       "repo": "harshmahilang7/systemupdate-bot",
       "model": "nano2 (0 cr) / Flux",
       "fallback": "Cloudflare Flux",
-      "total_count": 228,
+      "total_count": 232,
       "runs": [
+        {
+          "id": 52880514058,
+          "run_number": 231,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-31T01:41:23Z",
+          "updated_at": "2026-12-31T01:47:19Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52880514058"
+        },
+        {
+          "id": 52868193629,
+          "run_number": 230,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-31T00:11:00Z",
+          "updated_at": "2026-12-31T00:13:57Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52868193629"
+        },
+        {
+          "id": 52862638989,
+          "run_number": 229,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-30T23:31:55Z",
+          "updated_at": "2026-12-30T23:56:09Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52862638989"
+        },
+        {
+          "id": 52856681339,
+          "run_number": 228,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "created_at": "2026-12-30T22:51:48Z",
+          "updated_at": "2026-12-30T23:52:33Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/52856681339"
+        },
         {
           "id": 52808482362,
           "run_number": 227,
@@ -2174,50 +2218,6 @@
           "created_at": "2026-12-22T02:40:03Z",
           "updated_at": "2026-12-22T02:40:14Z",
           "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50956046208"
-        },
-        {
-          "id": 50950379931,
-          "run_number": 132,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-22T02:03:56Z",
-          "updated_at": "2026-12-22T02:18:07Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50950379931"
-        },
-        {
-          "id": 50928021904,
-          "run_number": 131,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-21T23:44:05Z",
-          "updated_at": "2026-12-21T23:44:22Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50928021904"
-        },
-        {
-          "id": 50920817029,
-          "run_number": 130,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-21T23:03:02Z",
-          "updated_at": "2026-12-21T23:03:13Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50920817029"
-        },
-        {
-          "id": 50914739149,
-          "run_number": 129,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-21T22:29:08Z",
-          "updated_at": "2026-12-21T22:48:38Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/50914739149"
         }
       ]
     },
@@ -2227,8 +2227,19 @@
       "repo": "harshmahilang7/film-stock-autopilot",
       "model": "nano2 (0 cr) / veo-lite",
       "fallback": "Sequential Wait Queue",
-      "total_count": 47,
+      "total_count": 48,
       "runs": [
+        {
+          "id": 52862747012,
+          "run_number": 5,
+          "name": "FILM_STOCK Publish & Copyright Checker",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-30T23:32:38Z",
+          "updated_at": "2026-12-30T23:33:03Z",
+          "html_url": "https://github.com/harshmahilang7/film-stock-autopilot/actions/runs/52862747012"
+        },
         {
           "id": 52832552036,
           "run_number": 39,
