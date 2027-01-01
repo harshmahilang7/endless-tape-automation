@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01T10:57:57.227952+00:00",
+  "generated_at": "2027-01-01T18:45:06.029030+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,50 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 199,
+      "total_count": 202,
       "runs": [
+        {
+          "id": 53182649698,
+          "run_number": 41,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2027-01-01T18:44:52Z",
+          "updated_at": "2027-01-01T18:44:55Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/53182649698"
+        },
+        {
+          "id": 53173477980,
+          "run_number": 9,
+          "name": "Copyright-Safe Publisher, Shorts Linker & Community Poster",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2027-01-01T17:29:49Z",
+          "updated_at": "2027-01-01T17:30:33Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/53173477980"
+        },
+        {
+          "id": 53128745455,
+          "run_number": 103,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-01T10:57:59Z",
+          "updated_at": "2027-01-01T10:58:48Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/53128745455"
+        },
         {
           "id": 53128715905,
           "run_number": 40,
           "name": "Refresh Dashboard Snapshot",
           "event": "schedule",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2027-01-01T10:57:41Z",
-          "updated_at": "2027-01-01T10:57:45Z",
+          "updated_at": "2027-01-01T10:58:02Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/53128715905"
         },
         {
@@ -1075,39 +1108,6 @@
           "created_at": "2026-12-24T16:20:21Z",
           "updated_at": "2026-12-24T16:21:17Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51623552084"
-        },
-        {
-          "id": 51623460920,
-          "run_number": 3,
-          "name": "Flow Smoke Test (Endless Tape)",
-          "event": "workflow_dispatch",
-          "status": "completed",
-          "conclusion": "cancelled",
-          "created_at": "2026-12-24T16:19:50Z",
-          "updated_at": "2026-12-24T16:20:28Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51623460920"
-        },
-        {
-          "id": 51622882441,
-          "run_number": 2,
-          "name": "Flow Smoke Test (Endless Tape)",
-          "event": "workflow_dispatch",
-          "status": "completed",
-          "conclusion": "failure",
-          "created_at": "2026-12-24T16:16:21Z",
-          "updated_at": "2026-12-24T16:17:21Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51622882441"
-        },
-        {
-          "id": 51622879641,
-          "run_number": 59,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T16:16:20Z",
-          "updated_at": "2026-12-24T16:17:28Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51622879641"
         }
       ]
     },
@@ -1117,8 +1117,74 @@
       "repo": "harshmahilang7/systemupdate-bot",
       "model": "nano2 (0 cr) / Flux",
       "fallback": "Cloudflare Flux",
-      "total_count": 246,
+      "total_count": 252,
       "runs": [
+        {
+          "id": 53180982876,
+          "run_number": 251,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-01T18:31:04Z",
+          "updated_at": "2027-01-01T18:31:10Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/53180982876"
+        },
+        {
+          "id": 53176735430,
+          "run_number": 250,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-01T17:56:47Z",
+          "updated_at": "2027-01-01T17:56:53Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/53176735430"
+        },
+        {
+          "id": 53174000409,
+          "run_number": 249,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-01T17:33:56Z",
+          "updated_at": "2027-01-01T17:52:17Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/53174000409"
+        },
+        {
+          "id": 53157760192,
+          "run_number": 248,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-01T15:19:28Z",
+          "updated_at": "2027-01-01T15:19:34Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/53157760192"
+        },
+        {
+          "id": 53150898075,
+          "run_number": 247,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-01T14:20:00Z",
+          "updated_at": "2027-01-01T14:20:07Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/53150898075"
+        },
+        {
+          "id": 53146483691,
+          "run_number": 246,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-01T13:40:52Z",
+          "updated_at": "2027-01-01T13:57:24Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/53146483691"
+        },
         {
           "id": 53080192637,
           "run_number": 245,
@@ -2152,72 +2218,6 @@
           "created_at": "2026-12-24T02:49:59Z",
           "updated_at": "2026-12-24T02:50:12Z",
           "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51494938901"
-        },
-        {
-          "id": 51482107072,
-          "run_number": 152,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T01:24:36Z",
-          "updated_at": "2026-12-24T01:24:47Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51482107072"
-        },
-        {
-          "id": 51470704228,
-          "run_number": 151,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T00:12:11Z",
-          "updated_at": "2026-12-24T00:29:37Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51470704228"
-        },
-        {
-          "id": 51448426178,
-          "run_number": 150,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T22:01:39Z",
-          "updated_at": "2026-12-23T22:01:50Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51448426178"
-        },
-        {
-          "id": 51440947446,
-          "run_number": 149,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T21:21:16Z",
-          "updated_at": "2026-12-23T21:21:26Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51440947446"
-        },
-        {
-          "id": 51431854893,
-          "run_number": 148,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T20:33:25Z",
-          "updated_at": "2026-12-23T20:49:23Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51431854893"
-        },
-        {
-          "id": 51421938996,
-          "run_number": 147,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-23T19:42:52Z",
-          "updated_at": "2026-12-23T19:43:21Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51421938996"
         }
       ]
     },
@@ -3091,6 +3091,18 @@
   "outputs": [
     {
       "bot": "System Update Bot",
+      "title": "CISA Adds New Known-Exploited Vulnerabilities – What You Need to Patch Now",
+      "date": "2027-01-01T23:22:04",
+      "url": "https://systemupdate.in/security-news/cisa-known-exploited-vulnerability-update/"
+    },
+    {
+      "bot": "System Update Bot",
+      "title": "How to Fix Disk Usage in Windows 11",
+      "date": "2027-01-01T19:27:09",
+      "url": "https://systemupdate.in/windows-updates/fix-100-percent-disk-usage-windows-11/"
+    },
+    {
+      "bot": "System Update Bot",
       "title": "Virginia declares state of emergency over AI-driven cyberattacks",
       "date": "2027-01-01T07:35:38",
       "url": "https://systemupdate.in/security-news/virginia-emergency-ai-cyberattacks/"
@@ -3136,18 +3148,6 @@
       "title": "How to Fix Windows 11 Taskbar Not Responding",
       "date": "2026-12-29T19:18:38",
       "url": "https://systemupdate.in/windows-updates/fix-windows-11-taskbar-not-responding/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Fix Dolphin Emulator Graphics Issues on Android After the 2612",
-      "date": "2026-12-29T09:54:57",
-      "url": "https://systemupdate.in/android-updates/dolphin-emulator-android-graphics-fix/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "How to Stop AirPods Pro 3 From Eating Your iPhone Storage",
-      "date": "2026-12-29T07:02:14",
-      "url": "https://systemupdate.in/ios-updates/airpods-pro-3-iphone-storage-bug/"
     }
   ]
 }
