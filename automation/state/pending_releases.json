@@ -310,5 +310,110 @@
       "image_rel": "automation/state/kits/20261231_0839_shakti_saaz_maa_durga_s_whispering_n/community_post.jpg",
       "published": false
     }
+  },
+  {
+    "release_id": "20270101_0901_swarna_saaz_lakshmi_ki_prarthna_gold",
+    "status": "pending_verification",
+    "created_at_utc": "2027-01-01T09:01:56Z",
+    "soak_until_utc": "2027-01-01T10:31:56Z",
+    "deity": "Maa Lakshmi",
+    "title": "Mahalakshmi Shukravar Stuti – Veena, Tabla & Sacred Chorus in Majestic Reverence",
+    "description": "A gentle wave of golden sound rises from the sacred shankh, inviting the heart to bathe in Lakshmi's radiant blessings. This fresh stuti, crafted for Shukravar Mahalakshmi, blends classic veena melodies with a warm, expressive male alap that whispers devotion in every breath.\n\nThe lyrical flow weaves Hinglish poetry, celebrating the divine wealth of the universe while grounding the listener in the present moment. Each line is a soft mantra, echoing the timeless reverence of ancient temples and the tender affection of a modern soul.\n\nPanchang Note: Today is Krishna Paksha Tithi 9, an auspicious moment for invoking prosperity and inner peace. Offer this stuti during evening aarti or as background for meditation to align with the celestial rhythm.\n\n• Veena – melodic lead\n• Shankh – opening sacred resonance\n• Tabla – warm rhythmic pulse\n• String Pad – subtle harmonic depth\n• Gentle Chorus – reverent vocal support\n• Brass Bell – delicate accent\n• Acoustic Guitar – soft harmonic texture (optional)\n• Tanpura – sustaining drone for tonal stability\n\nLet the golden vibrations guide you into a state of eternal calm, where material abundance meets spiritual grace. May Lakshmi's light illuminate every step of your journey.\n\n#LakshmiStuti #ShankhVeena #ShukravarMahalakshmi #DevotionalMusic #IndianClassical #MeditationMusic #DeepSleep #BrahmaMuhurta",
+    "tags": [
+      "Maa Lakshmi",
+      "Lakshmi Stuti",
+      "Shukravar Mahalakshmi",
+      "Temple Shankh",
+      "Veena devotional",
+      "Indian classical bhajan",
+      "78 BPM",
+      "Majestic bhakti",
+      "Golden era playback",
+      "Sonu Nigam style",
+      "Hindu meditation music",
+      "Deep sleep music",
+      "Brahma Muhurta",
+      "Krishna Paksha Tithi 9",
+      "Divine chanting",
+      "Indian devotional instrumental",
+      "Veena and tabla",
+      "Sacred chorus",
+      "Spiritual sleep aid",
+      "Lakshmi mantra",
+      "Shankh sound",
+      "Traditional bhajan",
+      "Peaceful worship",
+      "Indian sacred music",
+      "Mahalakshmi Vandan"
+    ],
+    "playlists": {
+      "single": [
+        "Maa Lakshmi Bhajans | Endless Tape",
+        "Endless Tape Bhakti Podcast"
+      ],
+      "stream_8h": [
+        "8 Hours Non-Stop Bhakti Streams",
+        "Endless Tape Bhakti Podcast"
+      ],
+      "reel": [
+        "Endless Tape Bhakti Shorts"
+      ]
+    },
+    "single": {
+      "video_id": "0H3AtTFQrAs",
+      "url": "https://www.youtube.com/watch?v=0H3AtTFQrAs",
+      "thumbnail_set": true,
+      "playlists": [],
+      "published": false,
+      "target_publish_at_utc": "2027-01-01T10:31:56Z",
+      "ab_titles": [
+        "Swarna Saaz: Lakshmi Ki Prarthna | Golden Veena & Shankh Serenity for Divine Calm",
+        "Mahalakshmi Shukravar Stuti – Veena, Tabla & Sacred Chorus in Majestic Reverence",
+        "Divine Lakshmi Vandan – Majestic Temple Shankh Flow with Veena and Gentle Chorus"
+      ],
+      "ab_thumbnails": [
+        "automation/state/kits/20270101_0901_swarna_saaz_lakshmi_ki_prarthna_gold/single_v1.jpg",
+        "automation/state/kits/20270101_0901_swarna_saaz_lakshmi_ki_prarthna_gold/single_v2.jpg",
+        "automation/state/kits/20270101_0901_swarna_saaz_lakshmi_ki_prarthna_gold/single_v3.jpg"
+      ],
+      "ab_applied": false
+    },
+    "stream_8h": {
+      "video_id": "jmR50BWerYA",
+      "url": "https://www.youtube.com/watch?v=jmR50BWerYA",
+      "thumbnail_set": true,
+      "playlists": [],
+      "title": "8 HOURS Lakshmi Blessings – Golden Veena Stuti for Deep Sleep and Calm",
+      "published": false,
+      "scheduled": false,
+      "target_publish_at_utc": "2027-01-02T21:01:56Z",
+      "ab_titles": [
+        "8 HOURS Lakshmi Blessings – Golden Veena Stuti for Deep Sleep and Calm",
+        "8 HOUR Shankh & Veena Meditation – Mahalakshmi Brahma Muhurta Calm",
+        "8 Ghante Lakshmi Dhun – Temple Shankh, Veena & Gentle Chorus for Serenity"
+      ],
+      "ab_thumbnails": [
+        "automation/state/kits/20270101_0901_swarna_saaz_lakshmi_ki_prarthna_gold/8h_v1.jpg",
+        "automation/state/kits/20270101_0901_swarna_saaz_lakshmi_ki_prarthna_gold/8h_v2.jpg",
+        "automation/state/kits/20270101_0901_swarna_saaz_lakshmi_ki_prarthna_gold/8h_v3.jpg"
+      ],
+      "ab_applied": false
+    },
+    "reel": {
+      "video_id": "G9EtSt1Okl4",
+      "url": "https://www.youtube.com/watch?v=G9EtSt1Okl4",
+      "thumbnail_set": true,
+      "playlists": [],
+      "title": "Lakshmi’s Golden Whisper 🌟 #Shorts – Shankh & Veena Vibe",
+      "published": false,
+      "scheduled": false,
+      "related_linked": false,
+      "target_publish_at_utc": "2027-01-01T13:01:56Z"
+    },
+    "community_post": {
+      "text_rel": "automation/state/kits/20270101_0901_swarna_saaz_lakshmi_ki_prarthna_gold/community_post.txt",
+      "image_rel": "automation/state/kits/20270101_0901_swarna_saaz_lakshmi_ki_prarthna_gold/community_post.jpg",
+      "published": false
+    }
   }
 ]
