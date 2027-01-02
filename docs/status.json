@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-02T06:31:11.012306+00:00",
+  "generated_at": "2027-01-02T14:03:25.231390+00:00",
   "bots": [
     {
       "key": "endless",
@@ -7,17 +7,72 @@
       "repo": "harshmahilang7/endless-tape-automation",
       "model": "nano2 (0 cr) + 2.5D FFmpeg",
       "fallback": "Pre-staged 2.5D assets",
-      "total_count": 207,
+      "total_count": 212,
       "runs": [
+        {
+          "id": 53307716569,
+          "run_number": 44,
+          "name": "Refresh Dashboard Snapshot",
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "created_at": "2027-01-02T14:03:12Z",
+          "updated_at": "2027-01-02T14:03:15Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/53307716569"
+        },
+        {
+          "id": 53270903989,
+          "run_number": 107,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-02T08:14:57Z",
+          "updated_at": "2027-01-02T08:15:34Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/53270903989"
+        },
+        {
+          "id": 53268382921,
+          "run_number": 29,
+          "name": "Modern Hinglish 2K + 8H Bhajan Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-02T07:49:48Z",
+          "updated_at": "2027-01-02T08:15:00Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/53268382921"
+        },
+        {
+          "id": 53260579705,
+          "run_number": 11,
+          "name": "Copyright-Safe Publisher, Shorts Linker & Community Poster",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2027-01-02T06:31:51Z",
+          "updated_at": "2027-01-02T06:32:23Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/53260579705"
+        },
+        {
+          "id": 53260516102,
+          "run_number": 106,
+          "name": "pages build and deployment",
+          "event": "dynamic",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-02T06:31:13Z",
+          "updated_at": "2027-01-02T06:31:48Z",
+          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/53260516102"
+        },
         {
           "id": 53260489458,
           "run_number": 43,
           "name": "Refresh Dashboard Snapshot",
           "event": "schedule",
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "created_at": "2027-01-02T06:30:58Z",
-          "updated_at": "2027-01-02T06:31:01Z",
+          "updated_at": "2027-01-02T06:31:15Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/53260489458"
         },
         {
@@ -1053,61 +1108,6 @@
           "created_at": "2026-12-24T20:30:06Z",
           "updated_at": "2026-12-24T20:30:25Z",
           "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51661879302"
-        },
-        {
-          "id": 51656315637,
-          "run_number": 64,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T19:51:35Z",
-          "updated_at": "2026-12-24T19:52:17Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51656315637"
-        },
-        {
-          "id": 51648813586,
-          "run_number": 8,
-          "name": "Flow Smoke Test (Endless Tape)",
-          "event": "workflow_dispatch",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T19:00:48Z",
-          "updated_at": "2026-12-24T19:02:30Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51648813586"
-        },
-        {
-          "id": 51648805829,
-          "run_number": 63,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T19:00:46Z",
-          "updated_at": "2026-12-24T19:01:37Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51648805829"
-        },
-        {
-          "id": 51646750662,
-          "run_number": 62,
-          "name": "pages build and deployment",
-          "event": "dynamic",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T18:46:57Z",
-          "updated_at": "2026-12-24T18:47:54Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51646750662"
-        },
-        {
-          "id": 51627209230,
-          "run_number": 7,
-          "name": "Flow Smoke Test (Endless Tape)",
-          "event": "workflow_dispatch",
-          "status": "completed",
-          "conclusion": "cancelled",
-          "created_at": "2026-12-24T16:42:36Z",
-          "updated_at": "2026-12-24T16:47:52Z",
-          "html_url": "https://github.com/harshmahilang7/endless-tape-automation/actions/runs/51627209230"
         }
       ]
     },
@@ -1117,8 +1117,41 @@
       "repo": "harshmahilang7/systemupdate-bot",
       "model": "nano2 (0 cr) / Flux",
       "fallback": "Cloudflare Flux",
-      "total_count": 258,
+      "total_count": 261,
       "runs": [
+        {
+          "id": 53307311134,
+          "run_number": 260,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-02T13:59:50Z",
+          "updated_at": "2027-01-02T13:59:56Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/53307311134"
+        },
+        {
+          "id": 53300039298,
+          "run_number": 259,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-02T12:52:55Z",
+          "updated_at": "2027-01-02T12:53:03Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/53300039298"
+        },
+        {
+          "id": 53296018091,
+          "run_number": 258,
+          "name": "Autopilot",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-02T12:15:47Z",
+          "updated_at": "2027-01-02T12:29:53Z",
+          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/53296018091"
+        },
         {
           "id": 53238424407,
           "run_number": 257,
@@ -2185,39 +2218,6 @@
           "created_at": "2026-12-25T00:06:34Z",
           "updated_at": "2026-12-25T00:17:44Z",
           "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51691252219"
-        },
-        {
-          "id": 51675301638,
-          "run_number": 160,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T22:05:53Z",
-          "updated_at": "2026-12-24T22:06:03Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51675301638"
-        },
-        {
-          "id": 51668785280,
-          "run_number": 159,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T21:18:53Z",
-          "updated_at": "2026-12-24T21:19:04Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51668785280"
-        },
-        {
-          "id": 51662353147,
-          "run_number": 158,
-          "name": "Autopilot",
-          "event": "schedule",
-          "status": "completed",
-          "conclusion": "success",
-          "created_at": "2026-12-24T20:33:18Z",
-          "updated_at": "2026-12-24T20:46:08Z",
-          "html_url": "https://github.com/harshmahilang7/systemupdate-bot/actions/runs/51662353147"
         }
       ]
     },
@@ -2227,8 +2227,19 @@
       "repo": "harshmahilang7/film-stock-autopilot",
       "model": "nano2 (0 cr) / veo-lite",
       "fallback": "Sequential Wait Queue",
-      "total_count": 56,
+      "total_count": 57,
       "runs": [
+        {
+          "id": 53304374039,
+          "run_number": 12,
+          "name": "FILM_STOCK Publish & Copyright Checker",
+          "event": "schedule",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2027-01-02T13:32:40Z",
+          "updated_at": "2027-01-02T13:32:54Z",
+          "html_url": "https://github.com/harshmahilang7/film-stock-autopilot/actions/runs/53304374039"
+        },
         {
           "id": 53257081285,
           "run_number": 11,
@@ -3124,6 +3135,12 @@
   "outputs": [
     {
       "bot": "System Update Bot",
+      "title": "How to Fix DRIVER_IRQL_NOT_LESS_OR_EQUAL Blue Screen on Windows 10",
+      "date": "2027-01-02T17:59:35",
+      "url": "https://systemupdate.in/windows-updates/fix-driver-irql-not-less-equal-bsod/"
+    },
+    {
+      "bot": "System Update Bot",
       "title": "Plaud data breach transcripts",
       "date": "2027-01-02T07:40:24",
       "url": "https://systemupdate.in/security-news/plaud-data-breach-transcripts-protect/"
@@ -3175,12 +3192,6 @@
       "title": "How to Fix Android Error 963 on Google Play",
       "date": "2026-12-30T18:31:50",
       "url": "https://systemupdate.in/android-updates/fix-android-error-963-google-play/"
-    },
-    {
-      "bot": "System Update Bot",
-      "title": "Google Gemini Code Theft: What Windows Users Need to Know",
-      "date": "2026-12-30T07:34:05",
-      "url": "https://systemupdate.in/security-news/google-gemini-code-theft-windows/"
     }
   ]
 }
