@@ -415,5 +415,111 @@
       "image_rel": "automation/state/kits/20270101_0901_swarna_saaz_lakshmi_ki_prarthna_gold/community_post.jpg",
       "published": false
     }
+  },
+  {
+    "release_id": "20270102_0814_vajra_sargam_hanuman_s_golden_dawn_d",
+    "status": "pending_verification",
+    "created_at_utc": "2027-01-02T08:14:54Z",
+    "soak_until_utc": "2027-01-02T09:44:54Z",
+    "deity": "Shri Hanuman",
+    "title": "Bajrang Bhanwar | Majestic Hanuman Kirtan with Sitar & Bells",
+    "description": "Step into the luminous realm of devotion as the golden dawn kisses the Himalayas and Shri Hanuman awakens with a gentle sitar chant. This original composition blends timeless Indian classical textures with a warm, expressive duet vocal that carries the soul of Shanivar blessings.\n\nEach phrase is woven in tender Hinglish, letting the heart feel the ancient strength of Bajrangbali while the modern ear finds solace in the soothing 74 BPM rhythm. The lyrics celebrate Hanuman’s courage, protection, and endless love, inviting listeners to breathe in the sacred aroma of incense and the soft resonance of temple bells.\n\nPanchang Note: Today is Krishna Paksha Tithi 10, an auspicious moment for Hanuman worship, amplifying the protective vibrations of the chant. Ideal for personal puja, group bhakti, or quiet meditation.\n\n• Sitar – melodic lead, soulful bends\n• Tabla & Pakhawaj – gentle tala foundation\n• Temple Bells (Ghanti) – resonant chimes\n• Sarangi – emotive swells\n• Harmonium – subtle pad\n• Acoustic Guitar – soft texture\n• Soft Choir – ethereal backing\n• Ambient Nature Sounds – distant river and wind\n\nLet this kirtan become your daily companion, whether you are lighting a diya at dusk or seeking inner calm before sleep. The blend of classic instrumentation and heartfelt vocals creates a sanctuary of peace that lingers long after the final note.\n\n#HanumanBhakti #ShanivarKirtan #ClassicSitar #TempleBells #DevotionalMusic #Meditation #IndianClassical #SpiritualHealing",
+    "tags": [
+      "Hanuman Bhakti",
+      "Shanivar Kirtan",
+      "Classic Sitar",
+      "Temple Bells",
+      "Devotional Music",
+      "Indian Spiritual",
+      "Sitar Duet",
+      "Bajrangbali",
+      "Prayer",
+      "Meditation Music",
+      "Sacred Instrumental",
+      "74 BPM",
+      "Soulful Vocals",
+      "Sonu Nigam Style",
+      "Hindi Devotional",
+      "Hinglish Bhajan",
+      "Temple Soundscape",
+      "Acoustic Indian",
+      "Spiritual Healing",
+      "Relaxing Kirtan",
+      "Panchang 10 Krishna Paksha",
+      "Divine Harmony",
+      "Indian Classical",
+      "Bhakti Stream",
+      "Shri Hanuman",
+      "Peaceful Night"
+    ],
+    "playlists": {
+      "single": [
+        "Shri Hanuman Bhajans | Endless Tape",
+        "Endless Tape Bhakti Podcast"
+      ],
+      "stream_8h": [
+        "8 Hours Non-Stop Bhakti Streams",
+        "Endless Tape Bhakti Podcast"
+      ],
+      "reel": [
+        "Endless Tape Bhakti Shorts"
+      ]
+    },
+    "single": {
+      "video_id": "I01P6w06G5k",
+      "url": "https://www.youtube.com/watch?v=I01P6w06G5k",
+      "thumbnail_set": true,
+      "playlists": [],
+      "published": false,
+      "target_publish_at_utc": "2027-01-02T09:44:54Z",
+      "ab_titles": [
+        "Bajrang Bhanwar | Majestic Hanuman Kirtan with Sitar & Bells",
+        "Shanivar Shakti: Hanuman Devotional Duet – Sitar, Tabla & Sarangi Bliss",
+        "Divine Vajra Naad – Hanuman Bhakti Duet, Classic Sitar Harmony & Temple Bell Echoes"
+      ],
+      "ab_thumbnails": [
+        "automation/state/kits/20270102_0814_vajra_sargam_hanuman_s_golden_dawn_d/single_v1.jpg",
+        "automation/state/kits/20270102_0814_vajra_sargam_hanuman_s_golden_dawn_d/single_v2.jpg",
+        "automation/state/kits/20270102_0814_vajra_sargam_hanuman_s_golden_dawn_d/single_v3.jpg"
+      ],
+      "ab_applied": false
+    },
+    "stream_8h": {
+      "video_id": "6Haw5Yr2FGk",
+      "url": "https://www.youtube.com/watch?v=6Haw5Yr2FGk",
+      "thumbnail_set": true,
+      "playlists": [],
+      "title": "8 Ghante Bajrang Dhun – Endless Sitar & Temple Bell Bliss for Spiritual Healing",
+      "published": false,
+      "scheduled": false,
+      "target_publish_at_utc": "2027-01-03T20:14:54Z",
+      "ab_titles": [
+        "Hanuman Kirtan – 8 HOURS of Sacred Sitar & Temple Bells for Devotional Calm",
+        "8 HOUR Hanuman Bhakti – Continuous Sitar & Bell Meditation for Deep Sleep",
+        "8 Ghante Bajrang Dhun – Endless Sitar & Temple Bell Bliss for Spiritual Healing"
+      ],
+      "ab_thumbnails": [
+        "automation/state/kits/20270102_0814_vajra_sargam_hanuman_s_golden_dawn_d/8h_v1.jpg",
+        "automation/state/kits/20270102_0814_vajra_sargam_hanuman_s_golden_dawn_d/8h_v2.jpg",
+        "automation/state/kits/20270102_0814_vajra_sargam_hanuman_s_golden_dawn_d/8h_v3.jpg"
+      ],
+      "ab_applied": false
+    },
+    "reel": {
+      "video_id": "QxshA6TteIQ",
+      "url": "https://www.youtube.com/watch?v=QxshA6TteIQ",
+      "thumbnail_set": true,
+      "playlists": [],
+      "title": "Feel Hanuman’s Mighty Beat in 60 Secs #Shorts – Sitar & Bell Echo",
+      "published": false,
+      "scheduled": false,
+      "related_linked": false,
+      "target_publish_at_utc": "2027-01-02T12:14:54Z"
+    },
+    "community_post": {
+      "text_rel": "automation/state/kits/20270102_0814_vajra_sargam_hanuman_s_golden_dawn_d/community_post.txt",
+      "image_rel": "automation/state/kits/20270102_0814_vajra_sargam_hanuman_s_golden_dawn_d/community_post.jpg",
+      "published": false
+    }
   }
 ]
